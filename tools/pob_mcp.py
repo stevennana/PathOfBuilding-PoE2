@@ -8,9 +8,48 @@ import time
 from uuid import uuid4
 from xml.etree import ElementTree
 
+from build_maker import run_request
+
 
 BUILD_SECTIONS = ("summary", "Items", "Skills", "Tree", "Config")
 CHARACTER_SECTIONS = ("summary", "equipment", "skills", "passives")
+
+BUILD_MAKER_ACTIONS = {
+    "search_build_data": "search",
+    "evaluate_build": "evaluate",
+    "compare_builds": "compare",
+}
+BUILD_SPEC = {
+    "type": "object",
+    "description": "Build Maker specification. See docs/build-maker.md for the format.",
+    "properties": {
+        "level": {"type": "integer", "minimum": 1, "maximum": 100},
+        "class": {"type": "string"},
+        "ascendancy": {"type": "string"},
+        "tree_version": {"type": "string"},
+        "passives": {"type": "array", "items": {"type": "integer"}},
+        "skills": {"type": "array", "items": {"type": "array", "items": {
+            "type": "object", "required": ["id"], "additionalProperties": False,
+            "properties": {
+                "id": {"type": "string"},
+                "level": {"type": "integer"},
+                "quality": {"type": "integer"},
+            },
+        }}},
+        "main_group": {"type": "integer", "minimum": 1},
+        "equipment": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
+        "config": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}},
+    },
+    "additionalProperties": False,
+}
+BUILD_INPUT = {
+    "base_code": {"type": "string", "description": "Optional PoB2 share code from which to start."},
+    "spec": BUILD_SPEC,
+}
+CANDIDATE_CHANGES = dict(BUILD_SPEC, properties={
+    key: BUILD_SPEC["properties"][key]
+    for key in ("tree_version", "passives", "skills", "main_group", "equipment")
+})
 
 
 def tool(name, description, properties, required=(), *, read_only=True):
@@ -42,6 +81,19 @@ TOOLS = {
             "option": {"type": "string"},
             "enabled": {"type": "boolean"},
         }, ("build_name", "option", "enabled"), read_only=False),
+        tool("search_build_data", "Find PoB2 game data by name or ID without opening the desktop app.", {
+            "kind": {"type": "string", "enum": ["gems", "classes", "passives", "bases", "uniques", "config"]},
+            "query": {"type": "string"},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 50},
+        }, ("kind", "query")),
+        tool("evaluate_build", "Create or edit an isolated PoB2 build and return a share code, XML and calculated stats.", BUILD_INPUT),
+        tool("compare_builds", "Evaluate candidate changes independently against the same baseline and combat settings.", {
+            **BUILD_INPUT,
+            "candidates": {"type": "array", "minItems": 1, "maxItems": 12, "items": {
+                "type": "object", "required": ["name", "changes"], "additionalProperties": False,
+                "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
+            }},
+        }, ("candidates",)),
     )
 }
 
@@ -96,6 +148,10 @@ def call_tool(name, arguments):
         raise ValueError("Invalid tool arguments.")
     if set(schema["required"]) - arguments.keys():
         raise ValueError("Required tool arguments are missing.")
+    if name in BUILD_MAKER_ACTIONS:
+        result = run_request(BUILD_MAKER_ACTIONS[name], arguments)
+        result.pop("xml", None)
+        return result
     for key, value in arguments.items():
         field = schema["properties"][key]
         expected = bool if field["type"] == "boolean" else str

@@ -1,0 +1,21 @@
+{
+  "spec": {
+    "level": 85,
+    "class": "Sorceress",
+    "ascendancy": "Stormweaver",
+    "tree_version": "0_5",
+    "passives": [4739, 18845],
+    "skills": [[
+      {"id": "Metadata/Items/Gems/SkillGemSpark", "level": 8},
+      {"id": "Metadata/Items/Gems/SkillGemControlledDestructionSupport"}
+    ]],
+    "equipment": {
+      "Weapon 1": "Rarity: RARE\nSample Wand\nAttuned Wand\n--------\n30% increased Spell Damage",
+      "Ring 1": "Rarity: RARE\nSample Ring\nSapphire Ring\n--------\n+40 to Intelligence"
+    },
+    "config": {
+      "enemyIsBoss": "Pinnacle",
+      "conditionMoving": false
+    }
+  }
+}

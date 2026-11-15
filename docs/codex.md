@@ -16,3 +16,5 @@ To ask about your actual game character, authorize Path of Exile in PoB's **Impo
 - `set_checkbox` changes a configuration checkbox in the named active build. Use the internal option key from the Config section or the repository's `src/Modules/ConfigOptions.lua`. The change can be undone in PoB. Use PoB's Save command to persist it.
 
 The launcher and MCP adapter exchange request and response files in `%LOCALAPPDATA%\PoB2CodexBridge` by default. Use one bridge-enabled PoB window for that directory. To use a different directory, set `POB_CODEX_BRIDGE_DIR` for both processes and use a local filesystem that supports hard links, such as NTFS. OAuth stays in PoB.
+
+[Build Maker](build-maker.md) adds local game-data search, build generation and candidate comparison to the same Codex server. These actions run with the PoB window closed.
