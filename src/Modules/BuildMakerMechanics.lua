@@ -35,7 +35,35 @@ local twister = {
 	},
 }
 
-local profiles = { ["0_5"] = { TwisterPlayer = twister } }
+local entangle = {
+	candidate_ascendancies = {
+		{ class = "Witch", ascendancy = "Abyssal Lich", reason = "Soulless Form supports mana regeneration and Eternal Life protects life while Energy Shield remains." },
+	},
+	candidates = {
+		{ id = "physical", scaling = { "Physical spell levels", "Brutality", "Energy Shield and mana regeneration" },
+			check = "Use an opening snapshot to check continuous Entangle casting and resistance thresholds." },
+		{ id = "critical_added_damage", scaling = { "Physical spell levels", "Critical chance and bonus", "Physical damage as extra elemental and chaos damage" },
+			check = "Replace Brutality and Controlled Destruction when testing added damage and critical scaling. Check gem costs, resistance and reservation after equipment changes." },
+	},
+	interactions = {
+		{ id = "wet_and_overgrown_plants", components = { "Entangle", "Thunderstorm", "Branching Fissures II", "Accelerated Growth II" },
+			check = "Thunderstorm wets and overgrows plants. Entangle's enemy vine limit increases from three to six when wet. Verify actual overlapping vines and explosion frequency in play.",
+			sources = { "Data/Skills/act_str.lua", "Data/Skills/sup_int.lua" } },
+		{ id = "blindside", components = { "Accelerated Growth II", "Thrashing Vines", "Blindside" },
+			config = { "conditionEnemyBlinded" },
+			check = "Compare Thrashing Vines with and without the blind from Entangle's overgrowth explosion. Check actual blind uptime separately.",
+			sources = { "Data/Skills/sup_int.lua", "Data/Skills/sup_dex.lua" } },
+		{ id = "conditional_scaling", components = { "Nightscale", "Execute III", "Pain Attunement", "Atziri's Communion" },
+			config = { "conditionCritRecently", "conditionEnemyLowLife", "conditionEnemyShocked", "conditionShockEffect" },
+			check = "Isolate the recent-critical-hit mana condition and the enemy-low-life damage condition. Check life reservation before assuming Pain Attunement.",
+			sources = { "Data/Uniques/gloves.lua", "Data/Skills/sup_str.lua", "Data/Skills/sup_int.lua" } },
+		{ id = "optional_trigger_and_copy", components = { "Trickster's Shard", "Cast on Critical", "Detonate Dead" },
+			check = "Check the mimic release condition, or reservation, critical hit cadence and corpse availability for Detonate Dead. Measure each contribution before adding it to rotation damage.",
+			sources = { "Data/Skills/other.lua", "Data/Skills/sup_int.lua" } },
+	},
+}
+
+local profiles = { ["0_5"] = { TwisterPlayer = twister, EntanglePlayer = entangle, ThrashingVinesPlayer = entangle } }
 local mechanics = { }
 
 function mechanics.get(treeVersion, skillId)
@@ -73,12 +101,8 @@ local function barrageEvidence(skill, useAltQuality)
 	}
 end
 
-function mechanics.observe(build)
+local function observeTwister(build)
 	local env = build.calcsTab.mainEnv
-	local skillId = env.player.mainSkill.activeEffect.grantedEffect.id
-	if not mechanics.get(build.spec.treeVersion, skillId) then
-		return
-	end
 	local input = build.configTab.input
 	local evidence = {
 		whirlwind_stage_setting = input.whirlwindStages or 0,
@@ -106,6 +130,42 @@ function mechanics.observe(build)
 		end
 	end
 	return evidence
+end
+
+local function observeEntangle(build)
+	local input = build.configTab.input
+	local evidence = {
+		enemy_blinded_configured = input.conditionEnemyBlinded == true,
+		enemy_shocked_configured = input.conditionEnemyShocked == true,
+		configured_shock_effect = input.conditionEnemyShocked and input.conditionShockEffect or nil,
+		enemy_low_life_configured = input.conditionEnemyLowLife == true,
+		recent_critical_hit_configured = input.conditionCritRecently == true,
+		requires_verification = { "overgrowth_explosion_frequency", "overlapping_fissure_and_vine_hits",
+			"blind_and_shock_uptime", "tricksters_shard_copy_output", "cast_on_critical_trigger_frequency",
+			"rotation_mana_sustain" },
+	}
+	for _, skill in ipairs(build.calcsTab.mainEnv.player.activeSkillList) do
+		local effect = skill.activeEffect
+		if not effect.statSet.skillFlags.disable then
+			if effect.grantedEffect.id == "EntanglePlayer" then
+				evidence.entangle_accelerated_growth_ii_linked = hasSupport(skill, "SupportExplosiveGrowthPlayerTwo")
+			elseif effect.grantedEffect.id == "ThrashingVinesPlayer" then
+				evidence.thrashing_vines_blindside_linked = hasSupport(skill, "SupportBlindsidePlayer")
+			elseif effect.grantedEffect.id == "ThunderstormPlayer" then
+				evidence.thunderstorm_enabled = true
+			end
+		end
+	end
+	return evidence
+end
+
+local observers = { [twister] = observeTwister, [entangle] = observeEntangle }
+
+function mechanics.observe(build)
+	local selected = build.calcsTab.mainEnv.player.mainSkill
+	local profile = selected and mechanics.get(build.spec.treeVersion, selected.activeEffect.grantedEffect.id)
+	local observe = profile and observers[profile]
+	return observe and observe(build)
 end
 
 return mechanics

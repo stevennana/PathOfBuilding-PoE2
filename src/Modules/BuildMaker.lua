@@ -15,7 +15,8 @@ local reportedStats = {
 	"LightningResist", "ChaosResist", "Mana", "ManaUnreserved", "ManaCost",
 	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "Spirit",
 	"SpiritUnreserved", "AverageDamage", "ProjectileCount", "FrenzyCharges", "FrenzyChargesMax",
-	"RemovableFrenzyCharges", "IceCrystalLife",
+	"RemovableFrenzyCharges", "IceCrystalLife", "CritChance", "CritMultiplier", "LifeUnreserved",
+	"IgniteDPS", "BleedDPS", "PoisonDPS",
 }
 
 local function check(condition, message)
@@ -88,13 +89,16 @@ local function applyTree(specification)
 		ascendId = ascendancy and ascendancy.ascendClassId or 0
 	end
 	local nodes = { }
+	local ascendancyName = spec.tree.classes[classId].classes[ascendId].name
 	for _, id in ipairs(specification.passives) do
 		local node = integer(id, 1, 65535) and spec.tree.nodes[id] and spec.nodes[id]
 		check(node, "Unknown passive node: " .. tostring(id))
 		check(not nodes[id], "Duplicate passive node: " .. id)
 		check(node.type ~= "ClassStart" and node.type ~= "AscendClassStart" and node.type ~= "Mastery"
 			and not node.isMultipleChoiceOption, "Passive requires additional selection or is a start node: " .. id)
-		check(not node.ascendancyName or node.ascendancyName == spec.tree.classes[classId].classes[ascendId].name,
+		local base = spec.tree.nodes[id]
+		check(not node.ascendancyName or node.ascendancyName == ascendancyName
+			or (base.options and base.options[ascendancyName]),
 			"Passive node belongs to a different ascendancy: " .. id)
 		nodes[id] = true
 	end
@@ -108,6 +112,71 @@ local function applyTree(specification)
 		end
 		check(connected, "Passive node is disconnected from the class or ascendancy start: " .. id)
 	end
+end
+
+local function applyJewels(jewels)
+	if jewels == nil then
+		return
+	end
+	check(isObject(jewels), "jewels must be an object keyed by allocated socket node ID.")
+	local spec, tab = build.spec, build.itemsTab
+	for key, raw in pairs(jewels) do
+		local id = tonumber(key)
+		local node = id and spec.allocNodes[id]
+		local slot = node and tab.sockets[id]
+		check(slot and tostring(id) == key, "Unknown or unallocated jewel socket: " .. key)
+		if raw == json.null then
+			slot:SetSelItemId(0)
+		else
+			check(type(raw) == "string" and raw:match("%S"), "Expected PoB jewel text for socket " .. key)
+			local item = new("Item"):Item(raw)
+			check(item.base and tab:IsItemValidForSlot(item, slot.slotName), "Invalid jewel for socket " .. key)
+			tab:AddItem(item, true)
+			slot:SetSelItemId(item.id)
+		end
+	end
+end
+
+local function selectSkill(selection)
+	checkFields(selection, { skill_id = true, component = true }, "Skill selection")
+	check(type(selection.skill_id) == "string", "Skill selection requires a skill_id.")
+	check(selection.component == nil or type(selection.component) == "string", "Skill component must be a stat set label.")
+	local picked, pickedGroup, pickedIndex
+	for groupIndex, group in ipairs(build.skillsTab.socketGroupList) do
+		for index, skill in ipairs(group.displaySkillList or { }) do
+			local effect = skill.activeEffect
+			if effect.grantedEffect.id == selection.skill_id and not effect.statSet.skillFlags.disable then
+				check(not picked, "Ambiguous active skill: " .. selection.skill_id)
+				picked, pickedGroup, pickedIndex = effect, groupIndex, index
+			end
+		end
+	end
+	check(picked, "Missing enabled active skill: " .. selection.skill_id)
+	if selection.component then
+		local statSetIndex
+		for index, statSet in ipairs(picked.grantedEffect.statSets or { }) do
+			if statSet.label == selection.component then
+				check(not statSetIndex, "Ambiguous skill component: " .. selection.component)
+				statSetIndex = index
+			end
+		end
+		check(statSetIndex and picked.srcInstance, "Unknown skill component: " .. selection.component)
+		local gem = picked.srcInstance
+		gem.statSet = gem.statSet or { }
+		gem.statSetCalcs = gem.statSetCalcs or { }
+		gem.statSet[selection.skill_id] = statSetIndex
+		gem.statSetCalcs[selection.skill_id] = statSetIndex
+	end
+	local group = build.skillsTab.socketGroupList[pickedGroup]
+	group.mainActiveSkill = pickedIndex
+	group.mainActiveSkillCalcs = pickedIndex
+	build.mainSocketGroup = pickedGroup
+	build.buildFlag = true
+	runCallback("OnFrame")
+	local actual = build.calcsTab.mainEnv.player.mainSkill.activeEffect
+	check(actual.grantedEffect.id == selection.skill_id
+		and (not selection.component or actual.statSet.statSet.label == selection.component),
+		"PoB could not select the requested skill component.")
 end
 
 local function applySkills(groups, mainGroup)
@@ -208,8 +277,9 @@ local function applyConfig(config)
 end
 
 local specFields = { level = true, class = true, ascendancy = true, tree_version = true, passives = true,
-	skills = true, main_group = true, equipment = true, config = true }
-local candidateFields = { tree_version = true, passives = true, skills = true, main_group = true, equipment = true }
+	skills = true, main_group = true, equipment = true, jewels = true, config = true, selection = true }
+local candidateFields = { tree_version = true, passives = true, skills = true, main_group = true,
+	equipment = true, jewels = true, selection = true }
 
 local function applySpec(spec)
 	checkFields(spec, specFields, "Build specification")
@@ -221,10 +291,14 @@ local function applySpec(spec)
 	applyTree(spec)
 	applySkills(spec.skills, spec.main_group)
 	applyEquipment(spec.equipment)
+	applyJewels(spec.jewels)
 	applyConfig(spec.config)
 	build.configTab:BuildModList()
 	build.buildFlag = true
 	runCallback("OnFrame")
+	if spec.selection ~= nil then
+		selectSkill(spec.selection)
+	end
 end
 
 local function validation(spec)
@@ -290,6 +364,24 @@ local function snapshot(specification)
 	local points, ascendancyPoints = build.spec:CountAllocNodes()
 	local env = build.calcsTab.mainEnv
 	local selected = env.player.mainSkill
+	local effect = selected and selected.activeEffect
+	local below = { }
+	for _, damageType in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
+		if stats[damageType .. "Resist"] and stats[damageType .. "Resist"] < 75 then
+			t_insert(below, damageType)
+		end
+	end
+	local balance = stats.ManaRegenRecovery and stats.ManaPerSecondCost
+		and (stats.ManaRegenRecovery - stats.ManaPerSecondCost)
+	local feasibility = {
+		resistances_below_75 = below,
+		repeated_cast_mana_balance = balance,
+		cast_fits_mana_pool = not stats.ManaCost or not stats.ManaUnreserved or stats.ManaCost <= stats.ManaUnreserved,
+		recent_critical_hit_configured = build.configTab.input.conditionCritRecently == true,
+		rotation_verified = false,
+	}
+	feasibility.passes_snapshot_checks = #warnings == 0 and #below == 0 and (not balance or balance >= 0)
+		and feasibility.cast_fits_mana_pool and (stats.SpiritUnreserved or 0) >= 0
 	local config = { }
 	for key, value in pairs(build.configTab.input) do
 		if key == "enemyIsBoss" or value ~= build.configTab:GetDefaultState(key, type(value)) then
@@ -301,6 +393,9 @@ local function snapshot(specification)
 		class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName,
 		tree_version = build.spec.treeVersion, passive_points = points, ascendancy_points = ascendancyPoints,
 		main_skill = selected and selected.activeEffect.grantedEffect.name,
+		skill_selection = effect and { skill_id = effect.grantedEffect.id,
+			component = effect.statSet.statSet and effect.statSet.statSet.label, effective_level = effect.level },
+		feasibility = feasibility,
 		config = config,
 		enemy_level = env.enemyLevel,
 		mechanic_evidence = mechanics.observe(build),
@@ -374,7 +469,7 @@ local function registerName(entry, names, label)
 end
 
 local function compareScenarios(arguments)
-	checkFields(arguments, { builds = true, scenarios = true }, "Scenario comparison")
+	checkFields(arguments, { builds = true, scenarios = true, selection = true }, "Scenario comparison")
 	local builds, scenarios = arguments.builds, arguments.scenarios
 	check(isArray(builds) and #builds >= 2 and #builds <= 6, "Supply between two and six full builds.")
 	check(isArray(scenarios) and #scenarios >= 1 and #scenarios <= 6 and #scenarios * #builds <= 24,
@@ -416,7 +511,8 @@ local function compareScenarios(arguments)
 		if ok then
 			check(not treeVersion or treeVersion == result.tree_version, "Use the same passive tree version for all builds.")
 			treeVersion = result.tree_version
-			prepared[index] = { xml = result.xml }
+			prepared[index] = { xml = result.xml, original_skill = result.main_skill,
+				original_selection = result.skill_selection }
 		else
 			prepared[index] = { error = tostring(result) }
 		end
@@ -432,14 +528,15 @@ local function compareScenarios(arguments)
 			for key, value in pairs(override and override.config or { }) do
 				config[key] = value
 			end
-			local row = { name = entry.name, applied_config = config, note = override and override.note }
+			local row = { name = entry.name, applied_config = config, note = override and override.note,
+				original_main_skill = preparedBuild.original_skill, original_selection = preparedBuild.original_selection }
 			if preparedBuild.error then
 				row.error = preparedBuild.error
 			else
 				local ok, result = pcall(function()
 					loadBuild(preparedBuild.xml)
 					resetEncounterConfig()
-					applySpec({ config = config })
+					applySpec({ config = config, selection = arguments.selection })
 					return snapshot({ })
 				end)
 				if ok then

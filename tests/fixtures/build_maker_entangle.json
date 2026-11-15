@@ -1,0 +1,267 @@
+{
+  "spec": {
+    "level": 90,
+    "class": "Witch",
+    "ascendancy": "Abyssal Lich",
+    "tree_version": "0_5",
+    "passives": [
+      71,
+      116,
+      517,
+      1433,
+      2254,
+      2732,
+      3041,
+      3215,
+      3242,
+      4059,
+      4061,
+      4739,
+      4748,
+      4847,
+      4931,
+      6008,
+      6294,
+      6490,
+      6715,
+      7128,
+      8569,
+      8831,
+      9009,
+      9642,
+      10382,
+      10881,
+      11604,
+      11672,
+      11838,
+      12189,
+      13294,
+      13769,
+      14082,
+      14666,
+      14934,
+      15114,
+      15304,
+      15443,
+      15782,
+      16466,
+      16721,
+      16790,
+      17973,
+      18270,
+      18407,
+      19125,
+      19240,
+      19426,
+      20718,
+      20848,
+      21404,
+      22152,
+      22419,
+      25557,
+      27491,
+      29240,
+      29408,
+      29432,
+      29652,
+      30979,
+      31238,
+      31888,
+      31950,
+      32194,
+      32239,
+      32545,
+      32859,
+      33112,
+      33254,
+      34187,
+      34233,
+      34300,
+      38856,
+      39037,
+      39990,
+      41029,
+      41372,
+      41645,
+      42825,
+      44733,
+      45874,
+      46034,
+      46358,
+      46628,
+      47177,
+      47555,
+      48030,
+      49357,
+      50423,
+      50574,
+      51184,
+      52429,
+      53697,
+      53975,
+      54640,
+      55104,
+      55668,
+      56045,
+      56547,
+      57710,
+      58096,
+      58329,
+      58930,
+      59636,
+      61196,
+      62376,
+      62436,
+      65393,
+      33141,
+      33570,
+      36696,
+      28431,
+      62797,
+      23352,
+      58751,
+      17788
+    ],
+    "skills": [
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemEntangle",
+          "level": 20,
+          "quality": 20
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemExplosiveGrowthSupportTwo",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemBranchingFissuresSupportTwo",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemUulNetolsEmbraceSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemHeftSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemEfficiencySupportTwo",
+          "level": 1,
+          "quality": 0
+        }
+      ],
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemThrashingVines",
+          "level": 19,
+          "quality": 20
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemHeftSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemBlindsideSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemExecuteSupportThree",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemConsideredCastingSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemEfficiencySupportTwo",
+          "level": 1,
+          "quality": 0
+        }
+      ],
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemThunderstorm",
+          "level": 16,
+          "quality": 20
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemLivingLightningSupportTwo",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemShockSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemIncreaseLimitSupportTwo",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemProlongedDurationSupportTwo",
+          "level": 1,
+          "quality": 0
+        }
+      ],
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemVulnerability",
+          "level": 16,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemCurseEffectSupport",
+          "level": 1,
+          "quality": 0
+        }
+      ],
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemConvalescence",
+          "level": 16,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemClaritySupportTwo",
+          "level": 1,
+          "quality": 0
+        }
+      ]
+    ],
+    "equipment": {
+      "Weapon 1": "Rarity: RARE\nRoot Canticle\nDueling Wand\n--------\n104% increased Spell Damage\nGain 30% of Damage as Extra Cold Damage\n+4 to Level of all Physical Spell Skills\n25% increased Cast Speed\n73% increased Critical Hit Chance for Spells",
+      "Weapon 2": "Rarity: RARE\nGraveglow\nTasalian Focus\n--------\nQuality: +20%\n--------\n+66 to maximum Energy Shield\n98% increased Energy Shield\n44% increased Spell Damage\n+2 to Level of all Spell Skills\n+48 to Intelligence\n24% increased Mana Regeneration Rate",
+      "Body Armour": "Rarity: RARE\nRoot Shroud\nFeathered Raiment\n--------\nQuality: +20%\n--------\n+110 to maximum Energy Shield\n105% increased Energy Shield\n+53 to Spirit\n+37% to Fire Resistance\n+40% to Cold Resistance\n+39% to Lightning Resistance",
+      "Helmet": "Rarity: RARE\nMire Crown\nAncestral Tiara\n--------\nQuality: +20%\n--------\n+67 to maximum Energy Shield\n100% increased Energy Shield\n+65 to maximum Life\n+26% to Fire Resistance\n+28% to Cold Resistance\n+32% to Lightning Resistance",
+      "Gloves": "Rarity: RARE\nGrasp of Loam\nSirenscale Gloves\n--------\nQuality: +20%\n--------\n+57 to maximum Energy Shield\n90% increased Energy Shield\n+75 to maximum Life\n+32 to Strength\n+33% to Cold Resistance\n+30% to Fire Resistance",
+      "Boots": "Rarity: RARE\nSilt Steps\nSekhema Sandals\n--------\nQuality: +20%\n--------\n+55 to maximum Energy Shield\n83% increased Energy Shield\n30% increased Movement Speed\n+33% to Lightning Resistance\n+31% to Chaos Resistance\n+28 to Strength",
+      "Belt": "Rarity: RARE\nGrave Bind\nHeavy Belt\n--------\n+112 to maximum Life\n+48 to maximum Mana\n+37 to Strength\n+34% to Chaos Resistance\n+29% to Fire Resistance",
+      "Amulet": "Rarity: RARE\nRoot Sigil\nLapis Amulet\n--------\n+3 to Level of all Spell Skills\n+95 to maximum Life\n+59 to maximum Mana\n+32 to Strength\n44% increased Mana Regeneration Rate\n+26% to Cold Resistance",
+      "Ring 1": "Rarity: RARE\nMire Circle\nPrismatic Ring\n--------\nImplicits: 1\n+10% to all Elemental Resistances\n--------\n+91 to maximum Life\n+55 to maximum Mana\n+37% to Lightning Resistance\n+35 to Dexterity\n33% increased Critical Spell Damage Bonus",
+      "Ring 2": "Rarity: RARE\nLoam Seal\nAmethyst Ring\n--------\nImplicits: 1\n+13% to Chaos Resistance\n--------\n+90 to maximum Life\n+46 to maximum Mana\n32% increased Mana Regeneration Rate\n+28% to Chaos Resistance\n+45 to Intelligence",
+      "Flask 1": "Rarity: NORMAL\nUltimate Life Flask",
+      "Flask 2": "Rarity: NORMAL\nUltimate Mana Flask"
+    },
+    "main_group": 3,
+    "config": {
+      "enemyIsBoss": "Pinnacle",
+      "enemyLevel": 82,
+      "conditionEnemyShocked": false,
+      "conditionEnemyBlinded": false
+    },
+    "jewels": {
+      "17788": "Rarity: RARE\nRooted Memory\nSapphire\n--------\n19% increased maximum Energy Shield\n23% increased Critical Hit Chance for Spells\n30% increased Critical Spell Damage Bonus\n15% increased Mana Regeneration Rate"
+    }
+  }
+}

@@ -15,6 +15,7 @@ from build_maker import decode_build, run_request
 EXAMPLE = ROOT / "tests" / "fixtures" / "build_maker_spark.json"
 TWISTER_SCENARIOS = ROOT / "tests" / "fixtures" / "build_maker_twister_scenarios.json"
 TWISTER = "Metadata/Items/Gems/SkillGemTwister"
+ENTANGLE_FIXTURE = ROOT / "tests" / "fixtures" / "build_maker_entangle.json"
 
 
 class BuildMakerTest(unittest.TestCase):
@@ -213,6 +214,75 @@ class TwisterScenarioTest(unittest.TestCase):
         without_life = report["candidates"][0]["stats"]["IceCrystalLife"]
         self.assertGreater(without_life, 0)
         self.assertAlmostEqual(with_life, 2 * without_life)
+
+
+class EntangleTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.request = json.loads(ENTANGLE_FIXTURE.read_text(encoding="utf-8"))
+        cls.built = run_request("evaluate", cls.request)
+        cls.code = cls.built["share_code"]
+
+    def test_profile_and_native_ascendancy_round_trip(self):
+        profile = run_request("review_skill", {"gem_id": "Metadata/Items/Gems/SkillGemEntangle"})["profile"]
+        self.assertEqual({"physical", "critical_added_damage"}, {entry["id"] for entry in profile["candidates"]})
+        self.assertIn("blindside", {entry["id"] for entry in profile["interactions"]})
+        self.assertEqual(("Abyssal Lich", 8, []), (self.built["ascendancy"], self.built["ascendancy_points"],
+                                                 self.built["warnings"]))
+        reopened = run_request("evaluate", {"base_code": self.code})
+        self.assertEqual(self.built["stats"], reopened["stats"])
+        tree = ElementTree.fromstring(reopened["xml"]).find("./Tree/Spec")
+        self.assertEqual("Witch3b", tree.get("ascendancyInternalId"))
+        self.assertIn("23352", tree.get("nodes").split(","))
+        self.assertNotEqual("0", tree.find("./Sockets/Socket[@nodeId='17788']").get("itemId"))
+        with self.assertRaisesRegex(ValueError, "belongs to a different ascendancy"):
+            run_request("evaluate", {"spec": {**self.request["spec"], "ascendancy": "Infernalist"}})
+
+    def test_select_main_component_and_compare_conditions(self):
+        opening = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82, "conditionEnemyBlinded": False,
+                   "conditionCritRecently": False, "conditionEnemyLowLife": False}
+        nightscale = "Rarity: UNIQUE\nNightscale\nPauascale Gloves\n--------\n150% increased Mana Regeneration Rate if you've dealt a Critical Hit Recently\nCannot Regenerate Mana if you haven't dealt a Critical Hit Recently"
+        builds = [
+            {"name": "Default", "base_code": self.code},
+            {"name": "Nightscale", "base_code": self.code, "spec": {"equipment": {"Gloves": nightscale}}},
+        ]
+        report = run_request("compare_scenarios", {
+            "builds": builds,
+            "selection": {"skill_id": "ThrashingVinesPlayer", "component": "Thrashing Vines"},
+            "scenarios": [{"name": name, "config": {**opening, **extra}} for name, extra in (
+                ("Opening", {}), ("Blind", {"conditionEnemyBlinded": True}),
+                ("Crit", {"conditionCritRecently": True}), ("Low life", {"conditionEnemyLowLife": True}),
+                ("Opening again", {}),
+            )],
+        })
+        opening_scene, blind, crit, low, repeat = (scene["builds"] for scene in report["scenarios"])
+        self.assertEqual(opening_scene, repeat)
+        baseline = opening_scene[0]["result"]
+        self.assertEqual("Thunderstorm", opening_scene[0]["original_main_skill"])
+        self.assertEqual("Thrashing Vines", baseline["main_skill"])
+        self.assertTrue(baseline["mechanic_evidence"]["entangle_accelerated_growth_ii_linked"])
+        self.assertTrue(baseline["mechanic_evidence"]["thrashing_vines_blindside_linked"])
+        self.assertGreater(blind[0]["result"]["stats"]["CritChance"], baseline["stats"]["CritChance"])
+        self.assertGreater(low[0]["result"]["stats"]["AverageDamage"], baseline["stats"]["AverageDamage"])
+        self.assertEqual(0, opening_scene[1]["result"]["stats"]["ManaRegenRecovery"])
+        self.assertGreater(crit[1]["result"]["stats"]["ManaRegenRecovery"], 0)
+        self.assertLess(opening_scene[1]["result"]["feasibility"]["repeated_cast_mana_balance"], 0)
+        self.assertFalse(opening_scene[1]["result"]["feasibility"]["passes_snapshot_checks"])
+        self.assertFalse(blind[0]["result"]["feasibility"]["rotation_verified"])
+
+    def test_select_entangle_stat_set_and_reject_ambiguous_selection(self):
+        selection = {"skill_id": "EntanglePlayer", "component": "Vines"}
+        vine = run_request("evaluate", {"base_code": self.code, "spec": {"selection": selection}})
+        self.assertEqual("Vines", vine["skill_selection"]["component"])
+        self.assertGreater(vine["stats"]["AverageDamage"], 0)
+        self.assertIn("overlapping_fissure_and_vine_hits", vine["mechanic_evidence"]["requires_verification"])
+        with self.assertRaisesRegex(ValueError, "Unknown skill component"):
+            run_request("evaluate", {"base_code": self.code, "spec": {
+                "selection": {**selection, "component": "Invalid"},
+            }})
+        gem = self.request["spec"]["skills"][0][0]
+        with self.assertRaisesRegex(ValueError, "Ambiguous active skill"):
+            run_request("evaluate", {"base_code": self.code, "spec": {"skills": [[gem], [gem]], "selection": selection}})
 
 
 if __name__ == "__main__":

@@ -21,6 +21,10 @@ BUILD_MAKER_ACTIONS = {
     "review_build_skill": "review_skill",
     "compare_build_scenarios": "compare_scenarios",
 }
+SKILL_SELECTION = {
+    "type": "object", "additionalProperties": False, "required": ["skill_id"],
+    "properties": {"skill_id": {"type": "string"}, "component": {"type": "string"}},
+}
 BUILD_SPEC = {
     "type": "object",
     "description": "Build Maker specification. See docs/build-maker.md for the format.",
@@ -39,7 +43,9 @@ BUILD_SPEC = {
             },
         }}},
         "main_group": {"type": "integer", "minimum": 1},
+        "selection": SKILL_SELECTION,
         "equipment": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
+        "jewels": {"type": "object", "additionalProperties": {"type": ["string", "null"]}},
         "config": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}},
     },
     "additionalProperties": False,
@@ -50,7 +56,7 @@ BUILD_INPUT = {
 }
 CANDIDATE_CHANGES = dict(BUILD_SPEC, properties={
     key: BUILD_SPEC["properties"][key]
-    for key in ("tree_version", "passives", "skills", "main_group", "equipment")
+    for key in ("tree_version", "passives", "skills", "main_group", "equipment", "jewels", "selection")
 })
 CONFIG_INPUT = BUILD_SPEC["properties"]["config"]
 NAMED_BUILD = {
@@ -118,6 +124,7 @@ TOOLS = {
         tool("compare_build_scenarios", "Evaluate complete builds, including different ascendancies, in shared named encounters. Returns configured PoB snapshots and records build-specific assumptions.", {
             "builds": {"type": "array", "minItems": 2, "maxItems": 6, "items": NAMED_BUILD},
             "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
+            "selection": SKILL_SELECTION,
         }, ("builds", "scenarios")),
     )
 }
