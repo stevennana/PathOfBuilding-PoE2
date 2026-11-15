@@ -235,6 +235,11 @@ class EntangleTest(unittest.TestCase):
         self.assertEqual("Witch3b", tree.get("ascendancyInternalId"))
         self.assertIn("23352", tree.get("nodes").split(","))
         self.assertNotEqual("0", tree.find("./Sockets/Socket[@nodeId='17788']").get("itemId"))
+        self.assertEqual("Thunderstorm", reopened["main_skill"])
+        interactions = reopened["mechanic_profiles"]["entangle"]["interactions"]
+        self.assertEqual("runtime_required", interactions["blindside"]["status"])
+        self.assertTrue(interactions["blindside"]["pob_observations"]["thrashing_vines_blindside_linked"])
+        self.assertEqual("not_applicable", interactions["tricksters_shard"]["status"])
         with self.assertRaisesRegex(ValueError, "belongs to a different ascendancy"):
             run_request("evaluate", {"spec": {**self.request["spec"], "ascendancy": "Infernalist"}})
 
@@ -283,6 +288,37 @@ class EntangleTest(unittest.TestCase):
         gem = self.request["spec"]["skills"][0][0]
         with self.assertRaisesRegex(ValueError, "Ambiguous active skill"):
             run_request("evaluate", {"base_code": self.code, "spec": {"skills": [[gem], [gem]], "selection": selection}})
+
+    def test_scenarios_reset_saved_combat_conditions(self):
+        shock = {"conditionEnemyShocked": True, "conditionShockEffect": 20}
+        quest = "questAct 4Halls Of The DeadNgamahu's Test"
+        changed = run_request("evaluate", {"base_code": self.code, "spec": {
+            "config": {**shock, "conditionCritRecently": True, quest: "+5% to Fire Resistance"},
+        }})
+        self.assertTrue(changed["config"]["conditionEnemyShocked"])
+        common = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}
+        request = {
+            "builds": [{"name": "Default", "base_code": self.code},
+                       {"name": "Saved shock", "base_code": changed["share_code"]}],
+            "selection": {"skill_id": "EntanglePlayer", "component": "Fissures"},
+            "criteria": {"minimum_resistances": {"Cold": 76}, "mana_mode": "single_cast"},
+            "scenarios": [{"name": "Opening", "config": common}, {"name": "Shock", "config": {**common, **shock}}],
+        }
+        report = run_request("compare_scenarios", request)
+        opening, shocked = (scene["builds"] for scene in report["scenarios"])
+        baseline, saved = (row["result"] for row in opening)
+        self.assertEqual(baseline["stats"]["CombinedDPS"], saved["stats"]["CombinedDPS"])
+        self.assertAlmostEqual(baseline["stats"]["CombinedDPS"], shocked[0]["result"]["stats"]["CombinedDPS"] / 1.2)
+        self.assertEqual(shocked[0]["result"]["stats"]["CombinedDPS"], shocked[1]["result"]["stats"]["CombinedDPS"])
+        self.assertFalse(saved["mechanic_evidence"]["enemy_shocked_configured"])
+        self.assertFalse(saved["mechanic_evidence"]["recent_critical_hit_configured"])
+        self.assertEqual("+5% to Fire Resistance", saved["config"][quest])
+        self.assertEqual(20, shocked[1]["effective_combat_config"]["conditionShockEffect"])
+        self.assertTrue(shocked[1]["effective_combat_config"]["conditionEnemyShocked"])
+        checks = saved["feasibility"]["checks"]
+        self.assertEqual("unmet", checks["Cold_resistance"]["status"])
+        self.assertEqual("not_applicable", checks["mana_sustain"]["status"])
+        self.assertEqual("met", checks["mana_pool"]["status"])
 
 
 if __name__ == "__main__":

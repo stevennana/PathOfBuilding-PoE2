@@ -86,7 +86,11 @@ The `equipment` object uses PoB's slot names and item text. A slot value of `nul
 
 `jewels` maps allocated socket node IDs to PoB item text or `null` to clear the socket. Use the base passive-tree node IDs for switchable ascendancies. PoB resolves their variants for the selected ascendancy.
 
-The `feasibility` result reports the standard 75% resistance thresholds, mana pool fit and repeated-cast balance for the selected skill. A passed snapshot also requires no PoB warnings and a nonnegative reported Spirit balance. It can support a recommendation only for the conditions shown. Use opening and recent-critical-hit snapshots to compare conditional mana recovery. Rotation sustain remains unverified without timing and resource measurements.
+Evaluation, candidate comparison and scenario comparison accept an optional top-level `criteria` object. Set `mana_mode` to `repeated_cast` (default) or `single_cast` and override individual targets in `minimum_resistances` using `Fire`, `Cold`, `Lightning` or `Chaos`. Unspecified resistance targets default to 75%. The criteria apply to every row in a comparison and do not change PoB's calculation.
+
+The `feasibility.checks` result reports `met`, `unmet`, `unknown` or `not_applicable` for each criterion with its measurement where available. A missing measurement remains unknown. Single-cast mode still checks the available mana pool and reports the repeated-cast balance when available. Both modes check PoB warnings and Spirit. A snapshot applies to the conditions shown, and rotation sustain requires timing and resource measurements.
+
+`mechanic_profiles` lists profiles for enabled skills in the active build, including profiles outside the selected damage component. Each interaction reports any PoB observations, its configured inputs and whether it requires runtime verification or lacks a prerequisite. An observed support link or configured condition leaves the runtime check open.
 
 ## Compare complete Twister builds
 
@@ -96,7 +100,7 @@ python -B tools/build_maker.py compare_scenarios tests/fixtures/build_maker_twis
 
 The fixture compares an Amazon and a Gemling Legionnaire at the start of a Pinnacle fight and after three Whirlwind stages. The prepared Gemling also has explicit Frenzy, ground and Resonance settings. Those values describe a configured PoB snapshot. The report exposes the effective enemy level, each build's combat overrides, reported warnings, and any Twister verification still needed.
 
-Each scenario reloads the original build before applying its settings. Enemy overrides whose keys start with `enemy`, along with `presetBossSkills` and `conditionEnemyRareOrUnique`, revert to PoB defaults unless specified in the shared scenario. An override for a single build cannot change those settings or replace a key present in the shared config. Build-specific items, skills, other persisted config and custom modifiers can still affect the calculation.
+Each scenario reloads the build and restores PoB defaults for the General, Skill Options, When In Combat, For Effective DPS and Enemy Stats sections before applying the shared settings. Quest rewards and custom modifiers remain attached to the build. A build-specific override requires an assumption note and cannot change enemy stats or replace a key present in the shared config. Each row reports the submitted `applied_config` and the resolved `effective_combat_config`, including active defaults and supplied settings. Unspecified false combat flags are omitted.
 
 Barrage's extra quality effect and Perpetual Charge are shown as separate observed contributions. Establishing total charge preservation also requires checking the other sources and starting charge generation. Select Frost Wall as the main skill to inspect `IceCrystalLife` and verify Glacier. Use gameplay evidence for the damage window after a crystal breaks, Trinity uptime, and the number of Twister hits that land per use.
 

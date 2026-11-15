@@ -54,6 +54,14 @@ BUILD_INPUT = {
     "base_code": {"type": "string", "description": "Optional PoB2 share code from which to start."},
     "spec": BUILD_SPEC,
 }
+FEASIBILITY_CRITERIA = {
+    "type": "object", "additionalProperties": False,
+    "properties": {
+        "mana_mode": {"type": "string", "enum": ["single_cast", "repeated_cast"]},
+        "minimum_resistances": {"type": "object", "additionalProperties": False,
+                                "properties": {key: {"type": "number"} for key in ("Fire", "Cold", "Lightning", "Chaos")}},
+    },
+}
 CANDIDATE_CHANGES = dict(BUILD_SPEC, properties={
     key: BUILD_SPEC["properties"][key]
     for key in ("tree_version", "passives", "skills", "main_group", "equipment", "jewels", "selection")
@@ -110,9 +118,12 @@ TOOLS = {
             "query": {"type": "string"},
             "limit": {"type": "integer", "minimum": 1, "maximum": 50},
         }, ("kind", "query")),
-        tool("evaluate_build", "Create or edit an isolated PoB2 build and return a share code, XML and calculated stats.", BUILD_INPUT),
+        tool("evaluate_build", "Create or edit an isolated PoB2 build and return a share code, XML and calculated stats.", {
+            **BUILD_INPUT, "criteria": FEASIBILITY_CRITERIA,
+        }),
         tool("compare_builds", "Evaluate candidate changes independently against the same baseline and combat settings.", {
             **BUILD_INPUT,
+            "criteria": FEASIBILITY_CRITERIA,
             "candidates": {"type": "array", "minItems": 1, "maxItems": 12, "items": {
                 "type": "object", "required": ["name", "changes"], "additionalProperties": False,
                 "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
@@ -125,6 +136,7 @@ TOOLS = {
             "builds": {"type": "array", "minItems": 2, "maxItems": 6, "items": NAMED_BUILD},
             "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
             "selection": SKILL_SELECTION,
+            "criteria": FEASIBILITY_CRITERIA,
         }, ("builds", "scenarios")),
     )
 }

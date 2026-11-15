@@ -1,10 +1,18 @@
 local json = require("dkjson")
 local mechanics = LoadModule("Modules/BuildMakerMechanics")
+local feasibility = LoadModule("Modules/BuildMakerFeasibility")
 local t_insert = table.insert
-local options = { }
+local options, combatOptions = { }, { }
+local combatSections = { General = true, ["Skill Options"] = true, ["When In Combat"] = true,
+	["For Effective DPS"] = true, ["Enemy Stats"] = true }
+local section
 for _, option in ipairs(require("Modules.ConfigOptions")) do
+	section = option.section or section
 	if option.var then
 		options[option.var] = option
+		if combatSections[section] then
+			combatOptions[option.var] = option
+		end
 	end
 end
 
@@ -351,7 +359,7 @@ local function validation(spec)
 	return warnings
 end
 
-local function snapshot(specification)
+local function snapshot(specification, criteria)
 	local warnings = validation(specification)
 	local values = build.calcsTab.mainOutput
 	local stats = { }
@@ -365,29 +373,13 @@ local function snapshot(specification)
 	local env = build.calcsTab.mainEnv
 	local selected = env.player.mainSkill
 	local effect = selected and selected.activeEffect
-	local below = { }
-	for _, damageType in ipairs({ "Fire", "Cold", "Lightning", "Chaos" }) do
-		if stats[damageType .. "Resist"] and stats[damageType .. "Resist"] < 75 then
-			t_insert(below, damageType)
-		end
-	end
-	local balance = stats.ManaRegenRecovery and stats.ManaPerSecondCost
-		and (stats.ManaRegenRecovery - stats.ManaPerSecondCost)
-	local feasibility = {
-		resistances_below_75 = below,
-		repeated_cast_mana_balance = balance,
-		cast_fits_mana_pool = not stats.ManaCost or not stats.ManaUnreserved or stats.ManaCost <= stats.ManaUnreserved,
-		recent_critical_hit_configured = build.configTab.input.conditionCritRecently == true,
-		rotation_verified = false,
-	}
-	feasibility.passes_snapshot_checks = #warnings == 0 and #below == 0 and (not balance or balance >= 0)
-		and feasibility.cast_fits_mana_pool and (stats.SpiritUnreserved or 0) >= 0
 	local config = { }
 	for key, value in pairs(build.configTab.input) do
 		if key == "enemyIsBoss" or value ~= build.configTab:GetDefaultState(key, type(value)) then
 			config[key] = value
 		end
 	end
+	local primaryEvidence, profileEvidence = mechanics.observe(build)
 	return {
 		stats = stats, warnings = warnings, level = build.characterLevel,
 		class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName,
@@ -395,29 +387,32 @@ local function snapshot(specification)
 		main_skill = selected and selected.activeEffect.grantedEffect.name,
 		skill_selection = effect and { skill_id = effect.grantedEffect.id,
 			component = effect.statSet.statSet and effect.statSet.statSet.label, effective_level = effect.level },
-		feasibility = feasibility,
+		feasibility = feasibility.assess(stats, warnings, criteria, build.configTab.input.conditionCritRecently),
 		config = config,
 		enemy_level = env.enemyLevel,
-		mechanic_evidence = mechanics.observe(build),
+		mechanic_evidence = primaryEvidence,
+		mechanic_profiles = profileEvidence,
 	}
 end
 
 local function evaluate(arguments)
-	checkFields(arguments, { base_xml = true, spec = true }, "Evaluation")
+	checkFields(arguments, { base_xml = true, spec = true, criteria = true }, "Evaluation")
+	local criteria = feasibility.criteria(arguments.criteria, checkFields, check)
 	local spec = arguments.spec == nil and { } or arguments.spec
 	check(arguments.base_xml or arguments.spec ~= nil, "Supply a build specification or an existing build.")
 	loadBuild(arguments.base_xml)
 	applySpec(spec)
-	local result = snapshot(spec)
+	local result = snapshot(spec, criteria)
 	result.xml = assert(build:SaveDB("Build Maker"))
 	return result
 end
 
 local function compare(arguments)
-	checkFields(arguments, { base_xml = true, spec = true, candidates = true }, "Comparison")
+	checkFields(arguments, { base_xml = true, spec = true, candidates = true, criteria = true }, "Comparison")
+	local criteria = feasibility.criteria(arguments.criteria, checkFields, check)
 	local candidates = arguments.candidates
 	check(isArray(candidates) and #candidates >= 1 and #candidates <= 12, "Supply between one and twelve candidates.")
-	local baseline = evaluate({ base_xml = arguments.base_xml, spec = arguments.spec })
+	local baseline = evaluate({ base_xml = arguments.base_xml, spec = arguments.spec, criteria = arguments.criteria })
 	local xml = baseline.xml
 	baseline.xml = nil
 	local results, names = { }, { }
@@ -430,7 +425,7 @@ local function compare(arguments)
 			checkFields(candidate.changes, candidateFields, "Candidate changes")
 			loadBuild(xml)
 			applySpec(candidate.changes)
-			return snapshot(candidate.changes)
+			return snapshot(candidate.changes, criteria)
 		end)
 		if ok then
 			result.delta = { }
@@ -452,14 +447,37 @@ local function isEncounterOption(key)
 	return key:match("^enemy") or key == "presetBossSkills" or key == "conditionEnemyRareOrUnique"
 end
 
-local function resetEncounterConfig()
+local function resetCombatConfig()
 	local tab = build.configTab
-	for key, option in pairs(options) do
-		if isEncounterOption(key) then
-			tab.input[key] = option.defaultIndex and option.list[option.defaultIndex].val or option.defaultState
-			tab.placeholder[key] = option.defaultPlaceholderState
+	for key, option in pairs(combatOptions) do
+		local value = option.defaultState
+		if option.defaultIndex then
+			value = option.list[option.defaultIndex].val
+		end
+		tab.input[key] = value
+		tab.placeholder[key] = option.defaultPlaceholderState
+	end
+end
+
+local function effectiveCombatConfig(requested)
+	local tab, effective = build.configTab, { }
+	for key, option in pairs(combatOptions) do
+		local value = tab.input[key]
+		if option.type == "check" then
+			value = value == true
+		elseif value == nil or (option.type == "count" and value == 0) then
+			value = tab.placeholder[key]
+		end
+		if requested[key] ~= nil or (value ~= nil and value ~= false) then
+			effective[key] = value
 		end
 	end
+	for key in pairs(requested) do
+		if not combatOptions[key] then
+			effective[key] = tab.input[key]
+		end
+	end
+	return effective
 end
 
 local function registerName(entry, names, label)
@@ -469,7 +487,8 @@ local function registerName(entry, names, label)
 end
 
 local function compareScenarios(arguments)
-	checkFields(arguments, { builds = true, scenarios = true, selection = true }, "Scenario comparison")
+	checkFields(arguments, { builds = true, scenarios = true, selection = true, criteria = true }, "Scenario comparison")
+	local criteria = feasibility.criteria(arguments.criteria, checkFields, check)
 	local builds, scenarios = arguments.builds, arguments.scenarios
 	check(isArray(builds) and #builds >= 2 and #builds <= 6, "Supply between two and six full builds.")
 	check(isArray(scenarios) and #scenarios >= 1 and #scenarios <= 6 and #scenarios * #builds <= 24,
@@ -500,6 +519,8 @@ local function compareScenarios(arguments)
 						check(not isEncounterOption(key) and scenario.config[key] == nil,
 							"Build overrides cannot change shared configuration: " .. key)
 					end
+					check(next(override.config) == nil or (override.note and override.note:match("%S")),
+						"Build-specific configuration requires an assumption note for " .. name)
 				end
 			end
 		end
@@ -533,14 +554,15 @@ local function compareScenarios(arguments)
 			if preparedBuild.error then
 				row.error = preparedBuild.error
 			else
-				local ok, result = pcall(function()
+				local ok, result, effective = pcall(function()
 					loadBuild(preparedBuild.xml)
-					resetEncounterConfig()
+					resetCombatConfig()
 					applySpec({ config = config, selection = arguments.selection })
-					return snapshot({ })
+					return snapshot({ }, criteria), effectiveCombatConfig(config)
 				end)
 				if ok then
 					row.result = result
+					row.effective_combat_config = effective
 				else
 					row.error = tostring(result)
 				end
