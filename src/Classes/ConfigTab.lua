@@ -1166,6 +1166,26 @@ function ConfigTabClass:UpdateLevel()
 	end
 end
 
+function ConfigTabClass:SetCheckbox(var, state)
+	for _, option in ipairs(varList) do
+		if option.var == var and option.type == "check" then
+			local input = self.configSets[self.activeConfigSetId].input
+			if input[var] ~= state then
+				if not self.undo[1] then
+					self:ResetUndo()
+				end
+				input[var] = state
+				self.varControls[var].state = state
+				self:AddUndoState()
+				self:BuildModList()
+				self.build.buildFlag = true
+			end
+			return true
+		end
+	end
+	return false
+end
+
 function ConfigTabClass:BuildModList()
 	local modList = new("ModList"):ModList()
 	self.modList = modList

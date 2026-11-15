@@ -404,6 +404,10 @@ function main:OnFrame()
 
 	self:CallMode("OnFrame", self.inputEvents, self.viewPort)
 
+	if self.codexBridge then
+		self.codexBridge(self)
+	end
+
 	if launch.updateErrMsg then
 		t_insert(self.toastMessages, string.format("Update check failed!\n%s", launch.updateErrMsg))
 		launch.updateErrMsg = nil

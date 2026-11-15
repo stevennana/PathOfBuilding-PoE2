@@ -187,15 +187,17 @@ function PoEAPIClass:DownloadWithRateLimit(policy, url, callback)
 	local timeNext = self.rateLimiter:NextRequestTime(policy, now)
 	if now >= timeNext then
 		local requestId = self.rateLimiter:InsertRequest(policy)
-		local onComplete = function(response, errMsg)
+		local onComplete = function(response, errMsg, updateSettings)
 			self.rateLimiter:FinishRequest(policy, requestId)
-			self.rateLimiter:UpdateFromHeader(response.header, policy)
-			if response.header:match("HTTP/[%d%.]+ (%d+)") == "429" then
+			if response and response.header then
+				self.rateLimiter:UpdateFromHeader(response.header, policy)
+			end
+			if response and response.header and response.header:match("HTTP/[%d%.]+ (%d+)") == "429" then
 				timeNext = self.rateLimiter:NextRequestTime(policy, now)
 				callback(timeNext, "Response code: 429")
 				return
 			end
-			callback(response.body, errMsg)
+			callback(response and response.body, errMsg, updateSettings)
 		end
 		self:DownloadWithRefresh(url, onComplete)
 	else

@@ -1,0 +1,164 @@
+"""Local stdio MCP adapter for the Path of Building desktop bridge."""
+
+import json
+import os
+from pathlib import Path
+import sys
+import time
+from uuid import uuid4
+from xml.etree import ElementTree
+
+
+BUILD_SECTIONS = ("summary", "Items", "Skills", "Tree", "Config")
+CHARACTER_SECTIONS = ("summary", "equipment", "skills", "passives")
+
+
+def tool(name, description, properties, required=(), *, read_only=True):
+    return {
+        "name": name,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": list(required),
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": read_only, "openWorldHint": name == "read_character"},
+    }
+
+
+TOOLS = {
+    entry["name"]: entry
+    for entry in (
+        tool("read_build", "Read the active PoB build, calculated stats, or a saved build section.", {
+            "section": {"type": "string", "enum": BUILD_SECTIONS},
+        }),
+        tool("read_character", "Fetch the latest character snapshot available from the PoE2 account API via PoB OAuth.", {
+            "name": {"type": "string"},
+            "section": {"type": "string", "enum": CHARACTER_SECTIONS},
+        }, ("name",)),
+        tool("set_checkbox", "Change one checkbox in the named active PoB build's configuration. Use its internal option key. The edit is undoable and leaves saving to PoB.", {
+            "build_name": {"type": "string"},
+            "option": {"type": "string"},
+            "enabled": {"type": "boolean"},
+        }, ("build_name", "option", "enabled"), read_only=False),
+    )
+}
+
+
+def bridge_call(action, arguments):
+    configured_path = os.environ.get("POB_CODEX_BRIDGE_DIR")
+    directory = Path(configured_path) if configured_path else Path(os.environ["LOCALAPPDATA"]) / "PoB2CodexBridge"
+    if not directory.is_dir():
+        raise RuntimeError("Start PoB using tools/start_pob_codex.ps1 first.")
+    request_id = uuid4().hex
+    timeout = 25 if action == "read_character" else 4
+    response = directory / f"{request_id}.json"
+    staged = directory / f"{request_id}.request"
+    pending = directory / "request.json"
+    request = json.dumps({
+        "id": request_id, "action": action, "args": arguments,
+        "deadline": int(time.time()) + timeout,
+    }).encode("utf-8")
+    if len(request) > 8192:
+        raise ValueError("PoB request is too large.")
+    try:
+        staged.write_bytes(request)
+        try:
+            os.link(staged, pending)
+        except FileExistsError as exc:
+            raise RuntimeError("A request is waiting for PoB. Check that the bridge-enabled window is running.") from exc
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            try:
+                reply = json.loads(response.read_bytes())
+            except FileNotFoundError:
+                time.sleep(0.05)
+                continue
+            if "error" in reply:
+                message = reply["error"]
+                if "retryAt" in reply:
+                    seconds = max(1, reply["retryAt"] - int(time.time()))
+                    message += f" Retry in {seconds} seconds."
+                raise RuntimeError(message)
+            return reply["result"]
+        if action == "set_checkbox":
+            raise RuntimeError("PoB did not acknowledge the edit. Read the build before retrying.")
+        raise RuntimeError("PoB did not respond. Check that the bridge-enabled window is running.")
+    finally:
+        staged.unlink(missing_ok=True)
+        response.unlink(missing_ok=True)
+
+
+def call_tool(name, arguments):
+    schema = TOOLS[name]["inputSchema"]
+    if not isinstance(arguments, dict) or arguments.keys() - schema["properties"].keys():
+        raise ValueError("Invalid tool arguments.")
+    if set(schema["required"]) - arguments.keys():
+        raise ValueError("Required tool arguments are missing.")
+    for key, value in arguments.items():
+        field = schema["properties"][key]
+        expected = bool if field["type"] == "boolean" else str
+        if not isinstance(value, expected) or ("enum" in field and value not in field["enum"]):
+            raise ValueError(f"Invalid argument {key}.")
+    result = bridge_call(name, arguments)
+    if name != "read_build":
+        return result
+
+    root = ElementTree.fromstring(result.pop("xml"))
+    section = arguments.get("section", "summary")
+    node = root.find("Build" if section == "summary" else section)
+    if node is None:
+        raise ValueError(f"PoB did not export the {section} section.")
+    if section == "summary":
+        result.update(node.attrib)
+        for tag in ("PlayerStat", "MinionStat", "FullDPSSkill"):
+            result[tag] = [child.attrib for child in node.findall(tag)]
+    else:
+        result["section"] = section
+        result["xml"] = ElementTree.tostring(node, encoding="unicode")
+    return result
+
+
+def respond(request):
+    method = request.get("method")
+    if "id" not in request:
+        return None
+    response = {"jsonrpc": "2.0", "id": request["id"]}
+    params = request.get("params") or {}
+    if method == "initialize":
+        supported = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+        version = params.get("protocolVersion")
+        result = {
+            "protocolVersion": version if version in supported else supported[-1],
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "pob2", "version": "0.1.0"},
+        }
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": list(TOOLS.values())}
+    elif method == "tools/call":
+        try:
+            value = call_tool(params["name"], params.get("arguments", {}))
+            result = {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False)}]}
+        except (KeyError, OSError, RuntimeError, ValueError, ElementTree.ParseError) as exc:
+            result = {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
+    else:
+        return {**response, "error": {"code": -32601, "message": "Method not found"}}
+    return {**response, "result": result}
+
+
+def main():
+    for line in sys.stdin.buffer:
+        try:
+            request = json.loads(line)
+            response = respond(request)
+        except (ValueError, TypeError, AttributeError):
+            response = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}}
+        if response is not None:
+            print(json.dumps(response), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -20,6 +20,11 @@ jit.opt.start('maxtrace=20000', 'maxmcode=8192')
 collectgarbage("setpause", 400)
 
 function launch:OnInit()
+	self.codexBridgeDirectory = os.getenv("POB_CODEX_BRIDGE_DIR")
+	if arg and arg[1] == "--codex-bridge" and arg[2] then
+		self.codexBridgeDirectory = table.remove(arg, 2)
+		table.remove(arg, 1)
+	end
 	self.devMode = false
 	self.installedMode = false
 	self.versionNumber = "?"
@@ -79,6 +84,8 @@ function launch:OnInit()
 		errMsg = PCall(self.main.Init, self.main)
 		if errMsg then
 			self:ShowErrMsg("In 'Init': %s", errMsg)
+		elseif self.codexBridgeDirectory then
+			self.main.codexBridge = LoadModule("Modules/CodexBridge", self.codexBridgeDirectory)
 		end
 	end
 
