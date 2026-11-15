@@ -13,6 +13,8 @@ sys.path.insert(0, str(TOOLS))
 from build_maker import decode_build, run_request
 
 EXAMPLE = ROOT / "tests" / "fixtures" / "build_maker_spark.json"
+TWISTER_SCENARIOS = ROOT / "tests" / "fixtures" / "build_maker_twister_scenarios.json"
+TWISTER = "Metadata/Items/Gems/SkillGemTwister"
 
 
 class BuildMakerTest(unittest.TestCase):
@@ -102,6 +104,11 @@ class BuildMakerTest(unittest.TestCase):
             ("tools/call", {"name": "compare_builds", "arguments": {
                 **evaluation, "candidates": [{"name": "Unchanged", "changes": {}}],
             }}),
+            ("tools/call", {"name": "review_build_skill", "arguments": {"gem_id": TWISTER}}),
+            ("tools/call", {"name": "compare_build_scenarios", "arguments": {
+                "builds": [{"name": name, **evaluation} for name in ("First", "Second")],
+                "scenarios": [{"name": "Boss", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
+            }}),
         ]
         payload = "\n".join(json.dumps({"jsonrpc": "2.0", "id": index, "method": method, "params": params})
                             for index, (method, params) in enumerate(requests))
@@ -111,14 +118,101 @@ class BuildMakerTest(unittest.TestCase):
         )
         listed, *replies = [json.loads(line)["result"] for line in process.stdout.splitlines()]
         self.assertEqual({"read_build", "read_character", "set_checkbox", "search_build_data",
-                          "evaluate_build", "compare_builds"}, {tool["name"] for tool in listed["tools"]})
+                          "evaluate_build", "compare_builds", "review_build_skill",
+                          "compare_build_scenarios"}, {tool["name"] for tool in listed["tools"]})
         for reply in replies:
             self.assertFalse(reply.get("isError"), reply)
-        search, evaluation, comparison = [json.loads(reply["content"][0]["text"]) for reply in replies]
+        search, evaluation, comparison, review, scenarios = [
+            json.loads(reply["content"][0]["text"]) for reply in replies
+        ]
         self.assertEqual("Spark", search["results"][0]["name"])
         self.assertEqual(self.built["stats"], evaluation["stats"])
         self.assertEqual("PathOfBuilding2", ElementTree.fromstring(decode_build(evaluation["share_code"])).tag)
         self.assertEqual(0, comparison["candidates"][0]["delta"]["CombinedDPS"])
+        self.assertEqual("Twister", review["skill"])
+        rows = scenarios["scenarios"][0]["builds"]
+        self.assertEqual(rows[0]["result"], rows[1]["result"])
+
+
+class TwisterScenarioTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.request = json.loads(TWISTER_SCENARIOS.read_text(encoding="utf-8"))
+        cls.report = run_request("compare_scenarios", cls.request)
+
+    def test_reviews_interactions_before_choosing_an_ascendancy(self):
+        result = run_request("review_skill", {"gem_id": TWISTER})
+        self.assertEqual("reviewed_profile_available", result["review_status"])
+        self.assertEqual(["Spear"], result["weapon_types"])
+        self.assertIn("Barrageable", result["skill_types"])
+        profile = result["profile"]
+        self.assertEqual({"Amazon", "Gemling Legionnaire"}, {
+            candidate["ascendancy"] for candidate in profile["candidate_ascendancies"]
+        })
+        self.assertEqual({"whirlwind", "barrage_frenzy", "ice_crystal", "elemental_ground_and_trinity"},
+                         {row["id"] for row in profile["interactions"]})
+        for row in profile["interactions"]:
+            self.assertTrue(row["check"])
+            for source in row["sources"]:
+                self.assertTrue((ROOT / "src" / source).is_file())
+
+        fallback = run_request("review_skill", {"gem_id": "Metadata/Items/Gems/SkillGemSpark"})
+        self.assertEqual("manual_review_required", fallback["review_status"])
+        self.assertTrue(fallback["description"])
+        self.assertNotIn("profile", fallback)
+
+    def test_cross_ascendancy_comparison_and_evidence(self):
+        self.assertEqual("configured_snapshot", self.report["calculation"])
+        prepared, opening = self.report["scenarios"]
+        for scenario in (prepared, opening):
+            rows = scenario["builds"]
+            self.assertEqual(["Amazon", "Gemling Legionnaire"],
+                             [row["result"]["ascendancy"] for row in rows])
+            for row in rows:
+                self.assertEqual([], row["result"]["warnings"])
+                self.assertEqual(82, row["result"]["enemy_level"])
+                self.assertEqual("Pinnacle", row["applied_config"]["enemyIsBoss"])
+                self.assertNotIn("enemyFireResist", row["result"]["config"])
+
+        gemling = prepared["builds"][1]
+        evidence = gemling["result"]["mechanic_evidence"]
+        self.assertIn("unverified", gemling["note"])
+        self.assertEqual(3, gemling["result"]["stats"]["FrenzyCharges"])
+        self.assertEqual(24, evidence["barrage"]["quality_preservation_pct"])
+        self.assertEqual({"Perpetual Charge": 25}, evidence["barrage"]["observed_support_preservation_pct"])
+        self.assertTrue(evidence["frost_wall_glacier_linked"])
+        self.assertTrue(evidence["verglas_linked"])
+        self.assertTrue(evidence["trinity_enabled"])
+        self.assertEqual(300, evidence["trinity_resonance_setting"])
+        self.assertTrue(all(evidence["elemental_ground_settings"].values()))
+        self.assertIn("crystal_destruction_and_verglas", evidence["requires_verification"])
+        self.assertIn("total_charge_preservation_and_rotation", evidence["requires_verification"])
+        opening_gemling = opening["builds"][1]["result"]
+        self.assertEqual(0, opening_gemling["stats"]["FrenzyCharges"])
+        self.assertEqual(0, opening_gemling["mechanic_evidence"]["whirlwind_stage_setting"])
+        self.assertEqual(0, opening_gemling["mechanic_evidence"]["trinity_resonance_setting"])
+        self.assertGreater(gemling["result"]["stats"]["CombinedDPS"], opening_gemling["stats"]["CombinedDPS"])
+
+    def test_rejects_conflicting_scenario_settings(self):
+        for key, value in (("enemyFireResist", 5), ("whirlwindStages", 1)):
+            with self.subTest(key=key):
+                request = copy.deepcopy(self.request)
+                request["scenarios"][0]["overrides"]["Gemling"]["config"][key] = value
+                with self.assertRaisesRegex(ValueError, "cannot change shared configuration"):
+                    run_request("compare_scenarios", request)
+
+    def test_glacier_changes_crystal_life(self):
+        spec = copy.deepcopy(self.request["builds"][1]["spec"])
+        spec["main_group"] = 5  # Frost Wall
+        without_glacier = copy.deepcopy(spec["skills"])
+        without_glacier[4].pop()
+        report = run_request("compare", {"spec": spec, "candidates": [
+            {"name": "Without Glacier", "changes": {"skills": without_glacier, "main_group": spec["main_group"]}},
+        ]})
+        with_life = report["baseline"]["stats"]["IceCrystalLife"]
+        without_life = report["candidates"][0]["stats"]["IceCrystalLife"]
+        self.assertGreater(without_life, 0)
+        self.assertAlmostEqual(with_life, 2 * without_life)
 
 
 if __name__ == "__main__":

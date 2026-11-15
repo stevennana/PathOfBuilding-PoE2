@@ -63,7 +63,7 @@ def run_bundled_lua():
             dll.lua_close(state)
 
 
-def run_request(action, arguments):
+def build_input(arguments):
     if not isinstance(arguments, dict):
         raise ValueError("Build Maker arguments must be an object.")
     arguments = dict(arguments)
@@ -75,6 +75,15 @@ def run_request(action, arguments):
         xml = arguments["base_xml"]
         if not isinstance(xml, str) or len(xml.encode("utf-8")) > MAX_XML_BYTES:
             raise ValueError("base_xml must be a PoB2 XML string within 8 MiB.")
+    return arguments
+
+
+def run_request(action, arguments):
+    arguments = build_input(arguments)
+    if action == "compare_scenarios" and isinstance(arguments.get("builds"), list):
+        if not 2 <= len(arguments["builds"]) <= 6:
+            raise ValueError("Supply between two and six full builds.")
+        arguments["builds"] = [build_input(entry) for entry in arguments["builds"]]
     request = json.dumps({"action": action, "arguments": arguments}, allow_nan=False)
     command = (
         [sys.executable, str(Path(__file__).resolve()), "--worker"]
@@ -109,7 +118,7 @@ def run_request(action, arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("search", "evaluate", "compare"))
+    parser.add_argument("action", choices=("search", "evaluate", "compare", "review_skill", "compare_scenarios"))
     parser.add_argument("request", type=Path, help="JSON file containing the operation arguments")
     args = parser.parse_args()
     try:

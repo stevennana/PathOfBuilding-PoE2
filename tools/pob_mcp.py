@@ -18,6 +18,8 @@ BUILD_MAKER_ACTIONS = {
     "search_build_data": "search",
     "evaluate_build": "evaluate",
     "compare_builds": "compare",
+    "review_build_skill": "review_skill",
+    "compare_build_scenarios": "compare_scenarios",
 }
 BUILD_SPEC = {
     "type": "object",
@@ -50,6 +52,22 @@ CANDIDATE_CHANGES = dict(BUILD_SPEC, properties={
     key: BUILD_SPEC["properties"][key]
     for key in ("tree_version", "passives", "skills", "main_group", "equipment")
 })
+CONFIG_INPUT = BUILD_SPEC["properties"]["config"]
+NAMED_BUILD = {
+    "type": "object", "required": ["name"], "additionalProperties": False,
+    "properties": {"name": {"type": "string"}, **BUILD_INPUT},
+}
+SCENARIO = {
+    "type": "object", "required": ["name", "config"], "additionalProperties": False,
+    "properties": {
+        "name": {"type": "string"},
+        "config": dict(CONFIG_INPUT, required=["enemyIsBoss", "enemyLevel"]),
+        "overrides": {"type": "object", "additionalProperties": {
+            "type": "object", "additionalProperties": False,
+            "properties": {"config": CONFIG_INPUT, "note": {"type": "string"}},
+        }},
+    },
+}
 
 
 def tool(name, description, properties, required=(), *, read_only=True):
@@ -94,6 +112,13 @@ TOOLS = {
                 "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
             }},
         }, ("candidates",)),
+        tool("review_build_skill", "Inspect an active skill before choosing a build. Includes relevant interactions, candidate ascendancies and validation checks where a reviewed profile exists.", {
+            "gem_id": {"type": "string", "description": "Active gem ID returned by search_build_data."},
+        }, ("gem_id",)),
+        tool("compare_build_scenarios", "Evaluate complete builds, including different ascendancies, in shared named encounters. Returns configured PoB snapshots and records build-specific assumptions.", {
+            "builds": {"type": "array", "minItems": 2, "maxItems": 6, "items": NAMED_BUILD},
+            "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
+        }, ("builds", "scenarios")),
     )
 }
 

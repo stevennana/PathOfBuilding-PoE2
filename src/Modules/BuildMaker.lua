@@ -1,4 +1,5 @@
 local json = require("dkjson")
+local mechanics = LoadModule("Modules/BuildMakerMechanics")
 local t_insert = table.insert
 local options = { }
 for _, option in ipairs(require("Modules.ConfigOptions")) do
@@ -13,6 +14,8 @@ local reportedStats = {
 	"LightningMaximumHitTaken", "ChaosMaximumHitTaken", "FireResist", "ColdResist",
 	"LightningResist", "ChaosResist", "Mana", "ManaUnreserved", "ManaCost",
 	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "Spirit",
+	"SpiritUnreserved", "AverageDamage", "ProjectileCount", "FrenzyCharges", "FrenzyChargesMax",
+	"RemovableFrenzyCharges", "IceCrystalLife",
 }
 
 local function check(condition, message)
@@ -170,14 +173,11 @@ local function applyEquipment(equipment)
 	end
 end
 
-local function applyConfig(config)
-	if config == nil then
-		return
-	end
+local function validateConfig(config)
 	check(isObject(config), "config must be an object keyed by PoB configuration ID.")
 	for key, value in pairs(config) do
 		local option = options[key]
-		check(option and build.configTab.varControls[key], "Unknown configuration option: " .. key)
+		check(option, "Unknown configuration option: " .. key)
 		local valid = false
 		if option.type == "check" then
 			valid = type(value) == "boolean"
@@ -192,6 +192,16 @@ local function applyConfig(config)
 			valid = type(value) == "number" and math.abs(value) < math.huge
 		end
 		check(valid, "Unsupported or invalid configuration value: " .. key)
+	end
+end
+
+local function applyConfig(config)
+	if config == nil then
+		return
+	end
+	validateConfig(config)
+	for key, value in pairs(config) do
+		check(build.configTab.varControls[key], "Unavailable configuration option: " .. key)
 		build.configTab.input[key] = value
 	end
 	build.configTab:UpdateControls()
@@ -278,7 +288,8 @@ local function snapshot(specification)
 		end
 	end
 	local points, ascendancyPoints = build.spec:CountAllocNodes()
-	local selected = build.calcsTab.mainEnv.player.mainSkill
+	local env = build.calcsTab.mainEnv
+	local selected = env.player.mainSkill
 	local config = { }
 	for key, value in pairs(build.configTab.input) do
 		if key == "enemyIsBoss" or value ~= build.configTab:GetDefaultState(key, type(value)) then
@@ -291,6 +302,8 @@ local function snapshot(specification)
 		tree_version = build.spec.treeVersion, passive_points = points, ascendancy_points = ascendancyPoints,
 		main_skill = selected and selected.activeEffect.grantedEffect.name,
 		config = config,
+		enemy_level = env.enemyLevel,
+		mechanic_evidence = mechanics.observe(build),
 	}
 end
 
@@ -338,6 +351,134 @@ local function compare(arguments)
 		end
 	end
 	return { baseline = baseline, candidates = results, xml = xml }
+end
+
+local function isEncounterOption(key)
+	return key:match("^enemy") or key == "presetBossSkills" or key == "conditionEnemyRareOrUnique"
+end
+
+local function resetEncounterConfig()
+	local tab = build.configTab
+	for key, option in pairs(options) do
+		if isEncounterOption(key) then
+			tab.input[key] = option.defaultIndex and option.list[option.defaultIndex].val or option.defaultState
+			tab.placeholder[key] = option.defaultPlaceholderState
+		end
+	end
+end
+
+local function registerName(entry, names, label)
+	local name = entry.name
+	check(type(name) == "string" and name:match("%S") and not names[name], label .. " must have a unique non-empty name.")
+	names[name] = true
+end
+
+local function compareScenarios(arguments)
+	checkFields(arguments, { builds = true, scenarios = true }, "Scenario comparison")
+	local builds, scenarios = arguments.builds, arguments.scenarios
+	check(isArray(builds) and #builds >= 2 and #builds <= 6, "Supply between two and six full builds.")
+	check(isArray(scenarios) and #scenarios >= 1 and #scenarios <= 6 and #scenarios * #builds <= 24,
+		"Supply one to six scenarios and at most 24 total evaluations.")
+	local buildNames, scenarioNames = { }, { }
+	for index, entry in ipairs(builds) do
+		checkFields(entry, { name = true, spec = true, base_xml = true }, "Build " .. index)
+		registerName(entry, buildNames, "Build " .. index)
+	end
+	for index, scenario in ipairs(scenarios) do
+		checkFields(scenario, { name = true, config = true, overrides = true }, "Scenario " .. index)
+		registerName(scenario, scenarioNames, "Scenario " .. index)
+		validateConfig(scenario.config)
+		local enemyType = scenario.config.enemyIsBoss
+		check(enemyType ~= nil and integer(scenario.config.enemyLevel, 1, data.misc.MaxEnemyLevel),
+			"Scenario " .. scenario.name .. " requires explicit enemyIsBoss and enemyLevel.")
+		check((enemyType ~= "Pinnacle" and enemyType ~= "Uber") or scenario.config.enemyLevel >= 82,
+			"Pinnacle and Uber encounters require enemyLevel of at least 82.")
+		if scenario.overrides ~= nil then
+			check(isObject(scenario.overrides), "Scenario overrides must be keyed by build name.")
+			for name, override in pairs(scenario.overrides) do
+				check(buildNames[name], "Unknown scenario build: " .. name)
+				checkFields(override, { config = true, note = true }, "Override for " .. name)
+				check(override.note == nil or type(override.note) == "string", "Scenario note must be text for " .. name)
+				if override.config ~= nil then
+					validateConfig(override.config)
+					for key in pairs(override.config) do
+						check(not isEncounterOption(key) and scenario.config[key] == nil,
+							"Build overrides cannot change shared configuration: " .. key)
+					end
+				end
+			end
+		end
+	end
+
+	local prepared, treeVersion = { }, nil
+	for index, entry in ipairs(builds) do
+		local ok, result = pcall(evaluate, { base_xml = entry.base_xml, spec = entry.spec })
+		if ok then
+			check(not treeVersion or treeVersion == result.tree_version, "Use the same passive tree version for all builds.")
+			treeVersion = result.tree_version
+			prepared[index] = { xml = result.xml }
+		else
+			prepared[index] = { error = tostring(result) }
+		end
+	end
+
+	local results = { }
+	for index, scenario in ipairs(scenarios) do
+		local rows = { }
+		for buildIndex, entry in ipairs(builds) do
+			local preparedBuild = prepared[buildIndex]
+			local override = scenario.overrides and scenario.overrides[entry.name]
+			local config = copyTable(scenario.config, true)
+			for key, value in pairs(override and override.config or { }) do
+				config[key] = value
+			end
+			local row = { name = entry.name, applied_config = config, note = override and override.note }
+			if preparedBuild.error then
+				row.error = preparedBuild.error
+			else
+				local ok, result = pcall(function()
+					loadBuild(preparedBuild.xml)
+					resetEncounterConfig()
+					applySpec({ config = config })
+					return snapshot({ })
+				end)
+				if ok then
+					row.result = result
+				else
+					row.error = tostring(result)
+				end
+			end
+			rows[buildIndex] = row
+		end
+		results[index] = { name = scenario.name, config = scenario.config, builds = rows }
+	end
+	return { tree_version = treeVersion, calculation = "configured_snapshot", scenarios = results }
+end
+
+local function reviewSkill(arguments)
+	checkFields(arguments, { gem_id = true }, "Skill review")
+	local gem = type(arguments.gem_id) == "string" and data.gems[arguments.gem_id]
+	local effect = gem and gem.grantedEffect
+	check(effect and not effect.support and not effect.hideFromSideBar, "Supply an active gem ID from search_build_data.")
+	local types, weapons = { }, { }
+	for name, id in pairs(SkillType) do
+		if effect.skillTypes and effect.skillTypes[id] then
+			t_insert(types, name)
+		end
+	end
+	for name in pairs(effect.weaponTypes or { }) do
+		t_insert(weapons, name)
+	end
+	table.sort(types)
+	table.sort(weapons)
+	local profile = mechanics.get(latestTreeVersion, effect.id)
+	return {
+		gem_id = arguments.gem_id, skill = effect.name, description = effect.description,
+		tree_version = latestTreeVersion, skill_types = types, weapon_types = weapons,
+		quality_stats = effect.qualityStats, additional_quality_stats = effect.altQualityStats,
+		review_status = profile and "reviewed_profile_available" or "manual_review_required",
+		profile = profile,
+	}
 end
 
 local function search(arguments)
@@ -411,7 +552,8 @@ end
 
 return {
 	run = function(action, arguments)
-		local operation = ({ evaluate = evaluate, compare = compare, search = search })[action]
+		local operation = ({ evaluate = evaluate, compare = compare, search = search,
+			review_skill = reviewSkill, compare_scenarios = compareScenarios })[action]
 		check(operation, "Unknown Build Maker operation.")
 		return operation(arguments)
 	end,

@@ -1,0 +1,267 @@
+{
+  "builds": [
+    {
+      "name": "Amazon",
+      "spec": {
+        "level": 90,
+        "class": "Huntress",
+        "ascendancy": "Amazon",
+        "tree_version": "0_5",
+        "passives": [1140, 1221, 4844, 5702, 5704, 5802, 7526, 9275, 10909, 11825, 11826, 11855, 12120, 13411, 13828, 14340, 14658, 14926, 15507, 15829, 16484, 16489, 17726, 17854, 18049, 18923, 19104, 19337, 19442, 20831, 20916, 21280, 21495, 21746, 24120, 24239, 24647, 25170, 26598, 26786, 28050, 28556, 29517, 29582, 29843, 30820, 30829, 31433, 32545, 32701, 33053, 34136, 34233, 35743, 35901, 35987, 38779, 40213, 42250, 42794, 43044, 43691, 43877, 44014, 44605, 44836, 46146, 46782, 47150, 47374, 47895, 48198, 48401, 48568, 50609, 50795, 51606, 52053, 53698, 55846, 56045, 56493, 56910, 56999, 58013, 58109, 59281, 59881, 60505, 61196, 61312, 61976, 62166, 62237, 62464, 63888, 65009, 46071, 9294, 528, 41008, 35033, 55796, 6109, 63254],
+        "skills": [
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemTwister",
+              "level": 20,
+              "quality": 20
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemHeftSupport",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemPinpointCritical",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemRapidAttacksSupportTwo",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemEfficiencySupportTwo",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemDeliberationSupport",
+              "level": 1,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemWhirlingSlash",
+              "level": 12,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemRapidAttacksSupport",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemEfficiencySupport",
+              "level": 1,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemWhirlwindLance",
+              "level": 12,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemWindDancer",
+              "level": 18,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemClaritySupport",
+              "level": 1,
+              "quality": 0
+            }
+          ]
+        ],
+        "main_group": 1,
+        "equipment": {
+          "Weapon 1": "Rarity: RARE\nGale Needle\nStalking Spear\n--------\nQuality: +20%\n--------\n125% increased Physical Damage\nAdds 22 to 38 Physical Damage\n+245 to Accuracy Rating\n16% increased Attack Speed\n+1.5% to Critical Hit Chance",
+          "Weapon 2": "Rarity: RARE\nDune Guard\nDesert Buckler\n--------\nQuality: +20%\n--------\n+95 to maximum Life\n90% increased Evasion Rating\n+40% to Fire Resistance\n+38% to Cold Resistance\n+32% to Lightning Resistance",
+          "Body Armour": "Rarity: RARE\nDust Mantle\nCorsair Coat\n--------\nQuality: +20%\n--------\n+135 to maximum Life\n110% increased Evasion Rating\n+30% to Fire Resistance\n+36% to Cold Resistance\n+35% to Lightning Resistance",
+          "Helmet": "Rarity: RARE\nWind Crown\nFreebooter Cap\n--------\nQuality: +20%\n--------\n+95 to maximum Life\n90% increased Evasion Rating\n+38% to Fire Resistance\n+35% to Cold Resistance\n+34% to Lightning Resistance",
+          "Gloves": "Rarity: RARE\nGale Touch\nPolished Bracers\n--------\nQuality: +20%\n--------\n+85 to maximum Life\n90% increased Evasion Rating\nAdds 8 to 15 Physical Damage to Attacks\n13% increased Attack Speed\n+30 to Dexterity\n+29% to Cold Resistance",
+          "Boots": "Rarity: RARE\nDust Stride\nDrakeskin Boots\n--------\nQuality: +20%\n--------\n+90 to maximum Life\n30% increased Movement Speed\n85% increased Evasion Rating\n+32% to Lightning Resistance\n+26% to Chaos Resistance\n+32 to Dexterity",
+          "Belt": "Rarity: RARE\nGale Lash\nHeavy Belt\n--------\n+122 to maximum Life\n+50 to maximum Mana\n+32% to Fire Resistance\n+31% to Chaos Resistance\n+36 to Strength",
+          "Amulet": "Rarity: RARE\nWind Fang\nJade Amulet\n--------\n+90 to maximum Life\n+60 to maximum Mana\n+30 to Dexterity\n+35 to Intelligence\n30% increased Mana Regeneration Rate",
+          "Ring 1": "Rarity: RARE\nDust Coil\nPrismatic Ring\n--------\n+90 to maximum Life\n+52 to maximum Mana\nLeech 5% of Physical Attack Damage as Mana\n+30 to Intelligence\n+30% to Lightning Resistance\n+24% to Chaos Resistance",
+          "Ring 2": "Rarity: RARE\nGale Knot\nAmethyst Ring\n--------\n+86 to maximum Life\n+48 to maximum Mana\nAdds 10 to 17 Physical Damage to Attacks\n+31 to Dexterity\n30% increased Mana Regeneration Rate\n+30% to Cold Resistance",
+          "Flask 1": "Rarity: NORMAL\nUltimate Life Flask",
+          "Flask 2": "Rarity: NORMAL\nUltimate Mana Flask"
+        },
+        "config": {}
+      }
+    },
+    {
+      "name": "Gemling",
+      "spec": {
+        "level": 90,
+        "class": "Mercenary",
+        "ascendancy": "Gemling Legionnaire",
+        "tree_version": "0_5",
+        "passives": [97, 1221, 4844, 5702, 5704, 5802, 7526, 7741, 9275, 10909, 11825, 11826, 11855, 12120, 13411, 14340, 14658, 14926, 15829, 16484, 16489, 17726, 17854, 18049, 18923, 19104, 19337, 19442, 20831, 20916, 21280, 21495, 21746, 24120, 24239, 24647, 25170, 26598, 26786, 28050, 28556, 29517, 29582, 29843, 30820, 30829, 31433, 32545, 32701, 33053, 34061, 34136, 34233, 35743, 35901, 35987, 40213, 42250, 42500, 42794, 43044, 43691, 43877, 44014, 46146, 46782, 47374, 47895, 48198, 48401, 48568, 50609, 50795, 51606, 52053, 52442, 53698, 55846, 56045, 56493, 56910, 56999, 58013, 58109, 59281, 59881, 59915, 60505, 61196, 61312, 61976, 62166, 62237, 62464, 63888, 65009, 34882, 11641, 45248, 14429, 1442, 53108, 3084, 30996],
+        "skills": [
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemTwister",
+              "level": 20,
+              "quality": 20
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemHeftSupport",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemPinpointCritical",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemRapidAttacksSupportTwo",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemEfficiencySupportTwo",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemVerglasSupport",
+              "level": 1,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemWhirlingSlash",
+              "level": 12,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemRapidAttacksSupport",
+              "level": 1,
+              "quality": 0
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemEfficiencySupport",
+              "level": 1,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemWhirlwindLance",
+              "level": 12,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemBarrage",
+              "level": 18,
+              "quality": 20
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemPerpetualCharge",
+              "level": 1,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemFrostWall",
+              "level": 18,
+              "quality": 20
+            },
+            {
+              "id": "Metadata/Items/Gems/SkillGemGlacierSupport",
+              "level": 1,
+              "quality": 0
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemTrinity",
+              "level": 18,
+              "quality": 20
+            }
+          ],
+          [
+            {
+              "id": "Metadata/Items/Gems/SkillGemCombatFrenzy",
+              "level": 18,
+              "quality": 0
+            }
+          ]
+        ],
+        "main_group": 1,
+        "equipment": {
+          "Weapon 1": "Rarity: RARE\nGale Needle\nStalking Spear\n--------\nQuality: +20%\n--------\n125% increased Physical Damage\nAdds 22 to 38 Physical Damage\n+245 to Accuracy Rating\n16% increased Attack Speed\n+1.5% to Critical Hit Chance",
+          "Weapon 2": "Rarity: RARE\nDune Guard\nDesert Buckler\n--------\nQuality: +20%\n--------\n+95 to maximum Life\n90% increased Evasion Rating\n+40% to Fire Resistance\n+38% to Cold Resistance\n+32% to Lightning Resistance",
+          "Body Armour": "Rarity: RARE\nDust Mantle\nCorsair Coat\n--------\nQuality: +20%\n--------\n+135 to maximum Life\n110% increased Evasion Rating\n+30% to Fire Resistance\n+36% to Cold Resistance\n+35% to Lightning Resistance\n+40 to Spirit",
+          "Helmet": "Rarity: RARE\nWind Crown\nFreebooter Cap\n--------\nQuality: +20%\n--------\n+95 to maximum Life\n90% increased Evasion Rating\n+38% to Fire Resistance\n+35% to Cold Resistance\n+34% to Lightning Resistance",
+          "Gloves": "Rarity: RARE\nGale Touch\nPolished Bracers\n--------\nQuality: +20%\n--------\n+85 to maximum Life\n90% increased Evasion Rating\nAdds 8 to 15 Physical Damage to Attacks\n13% increased Attack Speed\n+30 to Dexterity\n+29% to Cold Resistance",
+          "Boots": "Rarity: RARE\nDust Stride\nDrakeskin Boots\n--------\nQuality: +20%\n--------\n+90 to maximum Life\n30% increased Movement Speed\n85% increased Evasion Rating\n+32% to Lightning Resistance\n+26% to Chaos Resistance\n+38 to Dexterity",
+          "Belt": "Rarity: RARE\nGale Lash\nHeavy Belt\n--------\n+122 to maximum Life\n+50 to maximum Mana\n+32% to Fire Resistance\n+31% to Chaos Resistance\n+36 to Strength",
+          "Amulet": "Rarity: RARE\nWind Fang\nJade Amulet\n--------\n+90 to maximum Life\n+60 to maximum Mana\n+30 to Dexterity\n+35 to Intelligence\n30% increased Mana Regeneration Rate",
+          "Ring 1": "Rarity: RARE\nDust Coil\nPrismatic Ring\n--------\n+90 to maximum Life\n+52 to maximum Mana\nLeech 5% of Physical Attack Damage as Mana\n+38 to Dexterity\n+30% to Lightning Resistance\n+24% to Chaos Resistance",
+          "Ring 2": "Rarity: UNIQUE\nThe Taming\nPrismatic Ring\n--------\nImplicits: 1\n+10% to all Elemental Resistances\n+20% to all Elemental Resistances\n20% increased Damage for each type of Elemental Ailment on Enemy\nWind Skills which can be boosted by Elemental Ground Surfaces can be boosted by multiple Elemental Ground Surfaces\nWind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited, Shocked, and Chilled Ground",
+          "Flask 1": "Rarity: NORMAL\nUltimate Life Flask",
+          "Flask 2": "Rarity: NORMAL\nUltimate Mana Flask"
+        },
+        "config": {
+          "enemyFireResist": 5
+        }
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "Prepared boss snapshot",
+      "config": {
+        "enemyIsBoss": "Pinnacle",
+        "enemyLevel": 82,
+        "whirlwindStages": 3
+      },
+      "overrides": {
+        "Gemling": {
+          "config": {
+            "twisterCold": true,
+            "twisterFire": true,
+            "twisterLightning": true,
+            "useFrenzyCharges": true,
+            "overrideFrenzyCharges": 3,
+            "configResonanceCount": 300
+          },
+          "note": "Three Frenzy charges and 300 Resonance are supplied assumptions. Total preservation and uptime are unverified."
+        }
+      }
+    },
+    {
+      "name": "Boss opening",
+      "config": {
+        "enemyIsBoss": "Pinnacle",
+        "enemyLevel": 82,
+        "whirlwindStages": 0,
+        "useFrenzyCharges": false,
+        "configResonanceCount": 0
+      },
+      "overrides": {
+        "Gemling": {
+          "config": {
+            "twisterCold": true,
+            "twisterFire": true,
+            "twisterLightning": true
+          },
+          "note": "Ground effects are supplied explicitly for The Taming."
+        }
+      }
+    }
+  ]
+}
