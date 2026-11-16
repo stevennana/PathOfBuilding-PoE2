@@ -22,11 +22,12 @@ local reportedStats = {
 	"PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken",
 	"LightningMaximumHitTaken", "ChaosMaximumHitTaken", "FireResist", "ColdResist",
 	"LightningResist", "ChaosResist", "Mana", "ManaUnreserved", "ManaCost",
-	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "Spirit",
+	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "ManaLeechGainRate", "ManaLeechGainPerHit",
+	"ManaLeechRate", "ManaOnHitRate", "Spirit",
 	"Ward", "WardCost", "WardPerSecondCost",
 	"SpiritUnreserved", "AverageDamage", "ProjectileCount", "FrenzyCharges", "FrenzyChargesMax",
 	"AreaOfEffectRadiusMetres", "AreaOfEffectRadiusSecondaryMetres",
-	"RemovableFrenzyCharges", "IceCrystalLife", "CritChance", "CritMultiplier", "LifeUnreserved",
+	"RemovableFrenzyCharges", "IceCrystalLife", "HitChance", "CritChance", "CritMultiplier", "LifeUnreserved",
 	"IgniteDPS", "BleedDPS", "PoisonDPS", "BarrageRepeats", "BarrageDamageMultiplier", "VerglasExtraColdPercent",
 }
 

@@ -128,18 +128,35 @@ For a separate equipment-and-tree pass, declare the gear tier and passive-point 
 
 #### Search explicit equipment and gem variants
 
-For any supported PoB damage component, `optimize` accepts an explicit `metric` and up to twelve `variants`. Each variant has an `id` and `changes` that replace one equipment slot or the complete gem groups. This search uses the complete baseline specification and shared scenarios. Candidate slots and item text come from the request.
+For any supported PoB damage component, `optimize` accepts an explicit `metric` and up to twelve `variants`. Each variant has an `id` and `changes` that replace one equipment slot, the complete gem groups, or the complete passive allocation. A passive variant supplies `{"changes":{"passives":[123,456]}}` alongside its ID, using node IDs from the baseline tree version. Candidate item text, gem groups and passive routes come from the request. PoB validates node connectivity, class and ascendancy, and passive point limits in the full build.
 
 | Layer | Shared check |
 | --- | --- |
 | L1 | Freeze the original report's skill component, execution mode, encounter and feasibility criteria. Record item provenance and keep the gem-only result available beside the equipment trials. |
-| L2 | Measure each proposed change independently. Take the best eligible improvement from each of up to four distinct axes and retest each pair. A pair can combine equipment slots or link and equipment changes. |
+| L2 | Measure each proposed change independently. Take the best eligible improvement from each of up to four distinct axes and retest each pair. With `rounds: 3`, extend eligible improved pairs with measured seeds on an unused axis. The same passive allocation in a different order counts as one candidate. |
 | L3 | Use PoB for requirements, eligibility and damage in every shared scenario. Rank using the lowest relative gain, then mean gain across scenarios. Record each combination's parents and measured gains. Reopen the winning PoB export and verify its output. |
 | L4 | Keep hit damage distinct from ailment damage, repeatability and overlap. An item swap can change several affixes, so reserve single-affix or gem-level controls for attributing its effect. |
 
 The Shield Wall check uses a public slot swap, an effective gem-level control and the archived draft's fixed-gear gem trials. An unrelated Spark fixture verifies that the same search can combine eligible improvements in two slots.
 
 In the Shield Wall snapshot, the public shield had 1,626 local Armour and the draft shield had 778. Swapping the draft shield onto the public build reduced average hit from 68,018 to 41,119. Matching the draft's effective gem level of 23 independently yielded 35,768. With draft gear fixed, Physical Mastery raised the draft's hit from 9,097 to 9,953. The explicit search then combined the public shield and weapon on the draft, yielding 26,034 per hit (+186.2%). The combined build met the opening checks and had a negative repeated-cast mana balance. The public-to-draft gear provenance and remaining repeatability checks stay in the report.
+
+#### Cross-axis attack scaling and repeated use
+
+| Layer | Finding and acceptance condition |
+| --- | --- |
+| L1 | Freeze the archived Deadeye reference and draft. Replay the directly used Spear component at level 82 Pinnacle, distance 30, Frenzy off and the original single-cast gate. Record character and effective gem level separately. Preserve the original sample for the opening verdict. |
+| L2 | Compare base weapon, critical scaling, resistance interaction and mana as separate hypotheses. Use single-change reference controls to measure dependencies. Propose passive routes under the same point budget, equipment and gem links as independent inputs to the shared search. Record whether an item is public, a game-data unique or a modeled rare. Check modeled rare affix groups, tiers and prefix/suffix limits against the active data before reporting the build. |
+| L3 | Require a regenerated draft to beat the original under the frozen opening gate and reproduce after reopening its export. Keep single-axis and pair results so the report can establish whether a third axis adds damage. Verify the same three-axis search on Infernalist Spark, including a passive input and two equipment slots. |
+| L4 | Compare zero and one assumed Frenzy charge on the same builds and report direct and secondary components independently. Check repeated casting under PoB's non-negative mana-balance gate. Record charge acquisition, consumption cadence, target coverage and whole-rotation sustain as gameplay evidence when PoB cannot establish them. |
+
+In the archived Lightning Spear comparison, the public and generated builds had effective gem level 23. Their critical hit chances were 90.27% and 6.20%. On separate copies of the public build, replacing its weapon with the draft weapon while holding effective gem level at 23 reduced average hit from 122,277 to 54,344, removing Rakiata's Flow yielded 45,965, and replacing its gloves yielded 91,272. These interventions include interactions with the remaining gear and tree. Their changes cannot be added. The draft uses its original defensive equipment as the starting budget for regeneration.
+
+The frozen draft reproduced 3,897 damage per Spear hit. The best pair reached 10,742. Adding the third axis reached 11,149 (+186.1% from the draft and +3.8% from the pair). The winner used a modeled physical/critical rare, a critical amulet and reworked links with Rakiata's Flow. Both tested passive routes fell below the draft and had negative repeated-cast mana balance. The winning export reproduced its opening result and passed the repeated-cast gate at +16.88 mana per second. The draft passed at +22.12 and the public snapshot failed at −207.05. The gate measures recovery minus skill cost. The report exposes PoB's leech and on-hit figures separately so their hit-rate assumptions stay visible.
+
+Switching the configured Frenzy charge count from zero to one left the selected Spear and Lightning Bolts per-hit damage unchanged. Report the observed charge count and each component's per-hit output. Establishing split coverage, charge uptime and rotation sustain requires further evidence.
+
+The same search on Infernalist Spark measured 6,444 DPS on the original draft, 7,406 with the two equipment changes and 7,594 after adding a connected passive swap. Its exported winner also reproduced the result.
 
 #### Example handoffs
 

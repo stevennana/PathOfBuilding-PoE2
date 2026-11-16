@@ -150,7 +150,7 @@ TOOLS = {
                 "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
             }},
         }, ("candidates",)),
-        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Use a skill profile or explicit single-axis variants. Uses shared scenarios and returns a verified share code and candidate history.", {
+        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Use a skill profile or explicit equipment, gem or passive variants. Uses shared scenarios and returns a verified share code and candidate history.", {
             "baseline": BUILD_SPEC,
             "selection": SKILL_SELECTION,
             "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
@@ -161,6 +161,7 @@ TOOLS = {
                 "type": "object", "required": ["id", "changes"], "additionalProperties": False, "properties": {
                     "id": {"type": "string"},
                     "changes": {"type": "object", "maxProperties": 1, "additionalProperties": False, "properties": {
+                        "passives": BUILD_SPEC["properties"]["passives"],
                         "skills": BUILD_SPEC["properties"]["skills"],
                         "equipment": {"type": "object", "maxProperties": 1, "additionalProperties": {"type": "string"}},
                     }},

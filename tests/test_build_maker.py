@@ -161,6 +161,30 @@ class SparkRegenerationTest(unittest.TestCase):
         self.assertEqual(baseline["skills"], report["winner_spec"]["skills"])
         self.assertEqual(winner["scenarios"][0]["value"], report["reopened"][0]["value"])
 
+    def test_explicit_search_combines_passives_with_two_equipment_slots(self):
+        request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
+        baseline = request["baseline"]
+        items = baseline["equipment"]
+        # Swap Thicket Warding for Spell Damage on an already connected branch.
+        passives = sorted((set(baseline["passives"]) - {56893}) | {56090})
+        variants = [
+            {"id": "wand", "changes": {"equipment": {"Weapon 1": items["Weapon 1"].replace(
+                "104% increased Spell Damage", "140% increased Spell Damage")}}},
+            {"id": "ring", "changes": {"equipment": {"Ring 1": items["Ring 1"] + "\n25% increased Spell Damage"}}},
+            {"id": "tree", "changes": {"passives": passives}},
+            {"id": "reordered_baseline", "changes": {"passives": list(reversed(baseline["passives"]))}},
+        ]
+        report = run_request("optimize", {**request, "metric": "CombinedDPS", "rounds": 3, "variants": variants})
+        rows = {row["id"]: row for row in report["candidates"]}
+        self.assertNotIn("baseline/reordered_baseline", rows)
+        winner = rows[report["winner"]]
+        self.assertEqual([winner], [row for row in rows.values() if row["round"] == 3])
+        self.assertEqual(passives, report["winner_spec"]["passives"])
+        self.assertEqual(2, max(rows[key]["round"] for key in winner["parents"]))
+        self.assertGreater(winner["scenarios"][0]["value"],
+                           max(row["scenarios"][0]["value"] for row in rows.values() if row["round"] < 3))
+        self.assertEqual(winner["scenarios"][0]["value"], report["reopened"][0]["value"])
+
     def test_spark_regenerates_from_measured_mana_headroom(self):
         request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
         baseline = copy.deepcopy(request["baseline"])

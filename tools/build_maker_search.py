@@ -86,9 +86,15 @@ def search_variants(entries):
         if not isinstance(name, str) or not name.strip() or "/" in name or name in variants:
             raise ValueError("Variant IDs must be unique non-empty names without '/'.")
         if not isinstance(changes, dict) or len(changes) != 1:
-            raise ValueError("A variant must change one equipment slot or the gem groups.")
+            raise ValueError("A variant must change one equipment slot, the gem groups or the passive allocation.")
         if "skills" in changes and isinstance(changes["skills"], list) and changes["skills"]:
             axis = ("skills",)
+        elif "passives" in changes:
+            nodes = changes["passives"]
+            if (not isinstance(nodes, list) or any(type(node) is not int or not 1 <= node <= 65535 for node in nodes)
+                    or len(nodes) != len(set(nodes))):
+                raise ValueError("A passive variant must provide unique passive node IDs.")
+            axis = ("passives",)
         else:
             equipment = changes.get("equipment")
             if not isinstance(equipment, dict) or len(equipment) != 1:
@@ -146,8 +152,8 @@ def optimize(arguments, run_request):
     profile = {}
     if variants:
         metric = arguments.get("metric")
-        if metric not in ("AverageDamage", "CombinedDPS", "TotalDPS") or rounds > 2:
-            raise ValueError("Variant search needs an explicit damage metric and one or two rounds.")
+        if metric not in ("AverageDamage", "CombinedDPS", "TotalDPS"):
+            raise ValueError("Variant search needs an explicit damage metric.")
     else:
         profile = PROFILES.get((baseline["tree_version"], selection["skill_id"]))
         if not profile:
@@ -165,7 +171,7 @@ def optimize(arguments, run_request):
     specs = {"baseline": baseline}
     records = {"baseline": {"id": "baseline", "round": 0}}
     def fingerprint(spec):
-        return json.dumps((spec["skills"], spec["equipment"]), sort_keys=True)
+        return json.dumps((spec["skills"], spec["equipment"], sorted(spec["passives"])), sort_keys=True)
 
     fingerprints = {fingerprint(baseline)}
     baseline_values = None
@@ -217,6 +223,8 @@ def optimize(arguments, run_request):
         frontier = [key for name, (_, changes) in variants.items()
                     if (key := register(f"baseline/{name}", apply_variant(baseline, changes), parent="baseline",
                                         recipe=name, round=1, trigger_evidence=[]))]
+        used_axes = {key: {variants[records[key]["recipe"]][0]} for key in frontier}
+        seeds = []
     else:
         frontier = [key for rule in profile["seeds"] if (key := propose("baseline", rule, [], 1))]
     if not frontier:
@@ -227,19 +235,27 @@ def optimize(arguments, run_request):
             break
         next_frontier = []
         if variants:
-            best_by_axis = {}
-            eligible = sorted((records[key] for key in frontier if records[key]["eligible"]
+            improved = sorted((records[key] for key in frontier if records[key]["eligible"]
                                and records[key]["score"]["worst_ratio"] > 1),
                               key=lambda row: (row["score"]["worst_ratio"], row["score"]["mean_ratio"]), reverse=True)
-            for row in eligible:
-                axis, changes = variants[row["recipe"]]
-                best_by_axis.setdefault(axis, (row, changes))
-            for (left, _), (right, changes) in combinations(list(best_by_axis.values())[:4], 2):
+            if round_number == 1:
+                best_by_axis = {}
+                for row in improved:
+                    axis, _ = variants[row["recipe"]]
+                    best_by_axis.setdefault(axis, row)
+                seeds = list(best_by_axis.values())[:4]
+                pairs = combinations(seeds, 2)
+            else:
+                pairs = ((parent, seed) for parent in improved for seed in seeds
+                         if used_axes[parent["id"]].isdisjoint(used_axes[seed["id"]]))
+            for left, right in pairs:
                 evidence = [{"candidate": row["id"], "worst_ratio": row["score"]["worst_ratio"]} for row in (left, right)]
+                _, changes = variants[right["recipe"]]
                 spec = apply_variant(specs[left["id"]], changes)
                 key = register(f"{left['id']}/{right['recipe']}", spec, parents=[left["id"], right["id"]],
                                recipe="combine_measured_variants", round=round_number + 1, trigger_evidence=evidence)
                 if key:
+                    used_axes[key] = used_axes[left["id"]] | used_axes[right["id"]]
                     next_frontier.append(key)
         for parent in frontier:
             for rule in profile.get("refinements", ()):
