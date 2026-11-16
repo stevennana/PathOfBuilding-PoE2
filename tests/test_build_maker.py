@@ -215,6 +215,65 @@ class TwisterScenarioTest(unittest.TestCase):
         self.assertGreater(without_life, 0)
         self.assertAlmostEqual(with_life, 2 * without_life)
 
+    def test_twister_barrage_damage_scales_with_frenzy_repeats(self):
+        spec = self.request["builds"][1]["spec"]
+        without_barrage = {**spec, "skills": [
+            group for group in spec["skills"] if group[0]["id"] != "Metadata/Items/Gems/SkillGemBarrage"
+        ]}
+        opening = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82, "whirlwindStages": 3}
+        report = run_request("compare_scenarios", {
+            "builds": [{"name": "Barrage", "spec": spec}, {"name": "Base", "spec": without_barrage}],
+            "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            "scenarios": [
+                {"name": "No charges", "config": {**opening, "useFrenzyCharges": False}},
+                {"name": "Three charges", "config": {**opening, "useFrenzyCharges": True, "overrideFrenzyCharges": 3}},
+            ],
+        })
+        results = [scene["builds"] for scene in report["scenarios"]]
+        for repeats, rows in zip((2, 5), results):
+            empowered, base = (row["result"]["stats"] for row in rows)
+            self.assertEqual(repeats, empowered["BarrageRepeats"])
+            self.assertNotIn("BarrageRepeats", base)
+            self.assertAlmostEqual(empowered["TotalDPS"], base["TotalDPS"] * empowered["BarrageDamageMultiplier"])
+            self.assertAlmostEqual(1 + repeats * 0.56, empowered["BarrageDamageMultiplier"])
+
+    def test_twister_ground_and_derived_crystal_damage(self):
+        spec = self.request["builds"][1]["spec"]
+        no_glacier = copy.deepcopy(spec)
+        no_glacier["skills"][4].pop()
+        no_verglas = copy.deepcopy(spec)
+        no_verglas["skills"][0].pop()
+        no_taming = {**spec, "equipment": {**spec["equipment"], "Ring 2": None}}
+        common = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82, "whirlwindStages": 3}
+        report = run_request("compare_scenarios", {
+            "builds": [{"name": name, "spec": build} for name, build in (
+                ("Full", spec), ("No Glacier", no_glacier), ("No Verglas", no_verglas), ("No Taming", no_taming),
+            )],
+            "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            "scenarios": [
+                {"name": "Before destruction", "config": common},
+                {"name": "One crystal destroyed", "config": common, "destroyed_crystal_skill_id": "FrostWallPlayer"},
+                {"name": "Reset", "config": common},
+            ],
+        })
+        before, after, reset = (scene["builds"] for scene in report["scenarios"])
+        self.assertEqual(before, reset)
+        self.assertTrue(before[0]["result"]["mechanic_evidence"]["taming_grants_ground"])
+        self.assertFalse(before[3]["result"]["mechanic_evidence"]["taming_grants_ground"])
+        self.assertGreater(before[0]["result"]["stats"]["TotalDPS"], before[3]["result"]["stats"]["TotalDPS"])
+        self.assertEqual("Twister", after[0]["result"]["main_skill"])
+        self.assertEqual("assumed_destroyed", after[0]["destroyed_ice_crystal"]["status"])
+        life = after[0]["destroyed_ice_crystal"]["maximum_life"]
+        self.assertAlmostEqual(life, 2 * after[1]["destroyed_ice_crystal"]["maximum_life"])
+        self.assertEqual(life // 2000, after[0]["result"]["stats"]["VerglasExtraColdPercent"])
+        self.assertGreater(after[0]["result"]["stats"]["TotalDPS"], after[1]["result"]["stats"]["TotalDPS"])
+        self.assertNotIn("VerglasExtraColdPercent", after[2]["result"]["stats"])
+        self.assertEqual(before[2]["result"]["stats"]["TotalDPS"], after[2]["result"]["stats"]["TotalDPS"])
+        self.assertEqual("Full", report["reference_build"])
+        changes = {row["name"]: row["changes"] for row in report["reference_changes"]}
+        self.assertEqual("Glacier", changes["No Glacier"]["links"][0]["before"])
+        self.assertEqual("Ring 2", changes["No Taming"]["equipment"][0]["id"])
+
 
 class EntangleTest(unittest.TestCase):
     @classmethod

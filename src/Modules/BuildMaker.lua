@@ -24,7 +24,7 @@ local reportedStats = {
 	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "Spirit",
 	"SpiritUnreserved", "AverageDamage", "ProjectileCount", "FrenzyCharges", "FrenzyChargesMax",
 	"RemovableFrenzyCharges", "IceCrystalLife", "CritChance", "CritMultiplier", "LifeUnreserved",
-	"IgniteDPS", "BleedDPS", "PoisonDPS",
+	"IgniteDPS", "BleedDPS", "PoisonDPS", "BarrageRepeats", "BarrageDamageMultiplier", "VerglasExtraColdPercent",
 }
 
 local function check(condition, message)
@@ -145,20 +145,25 @@ local function applyJewels(jewels)
 	end
 end
 
-local function selectSkill(selection)
-	checkFields(selection, { skill_id = true, component = true }, "Skill selection")
-	check(type(selection.skill_id) == "string", "Skill selection requires a skill_id.")
-	check(selection.component == nil or type(selection.component) == "string", "Skill component must be a stat set label.")
+local function findActiveSkill(skillId)
 	local picked, pickedGroup, pickedIndex
 	for groupIndex, group in ipairs(build.skillsTab.socketGroupList) do
 		for index, skill in ipairs(group.displaySkillList or { }) do
 			local effect = skill.activeEffect
-			if effect.grantedEffect.id == selection.skill_id and not effect.statSet.skillFlags.disable then
-				check(not picked, "Ambiguous active skill: " .. selection.skill_id)
+			if effect.grantedEffect.id == skillId and not effect.statSet.skillFlags.disable then
+				check(not picked, "Ambiguous active skill: " .. skillId)
 				picked, pickedGroup, pickedIndex = effect, groupIndex, index
 			end
 		end
 	end
+	return picked, pickedGroup, pickedIndex
+end
+
+local function selectSkill(selection)
+	checkFields(selection, { skill_id = true, component = true }, "Skill selection")
+	check(type(selection.skill_id) == "string", "Skill selection requires a skill_id.")
+	check(selection.component == nil or type(selection.component) == "string", "Skill component must be a stat set label.")
+	local picked, pickedGroup, pickedIndex = findActiveSkill(selection.skill_id)
 	check(picked, "Missing enabled active skill: " .. selection.skill_id)
 	if selection.component then
 		local statSetIndex
@@ -282,6 +287,35 @@ local function applyConfig(config)
 		build.configTab.input[key] = value
 	end
 	build.configTab:UpdateControls()
+end
+
+local function evaluateDestroyedCrystal(skillId)
+	local model = { skill_id = skillId, status = "source_missing" }
+	local _, groupIndex, skillIndex = findActiveSkill(skillId)
+	if not groupIndex then
+		return model
+	end
+	local selectedGroup = build.mainSocketGroup
+	local group = build.skillsTab.socketGroupList[groupIndex]
+	local activeIndex, activeCalcsIndex = group.mainActiveSkill, group.mainActiveSkillCalcs
+	group.mainActiveSkill, group.mainActiveSkillCalcs = skillIndex, skillIndex
+	build.mainSocketGroup = groupIndex
+	build.buildFlag = true
+	runCallback("OnFrame")
+	local life = build.calcsTab.mainOutput.IceCrystalLife
+	group.mainActiveSkill, group.mainActiveSkillCalcs = activeIndex, activeCalcsIndex
+	build.mainSocketGroup = selectedGroup
+	if life and life > 0 then
+		model.status = "assumed_destroyed"
+		model.maximum_life = life
+		applyConfig({ verglasDestroyedCrystalLife = life })
+	else
+		model.status = "source_has_no_crystal_life"
+	end
+	build.configTab:BuildModList()
+	build.buildFlag = true
+	runCallback("OnFrame")
+	return model
 end
 
 local specFields = { level = true, class = true, ascendancy = true, tree_version = true, passives = true,
@@ -499,9 +533,15 @@ local function compareScenarios(arguments)
 		registerName(entry, buildNames, "Build " .. index)
 	end
 	for index, scenario in ipairs(scenarios) do
-		checkFields(scenario, { name = true, config = true, overrides = true }, "Scenario " .. index)
+		checkFields(scenario, { name = true, config = true, overrides = true, destroyed_crystal_skill_id = true }, "Scenario " .. index)
 		registerName(scenario, scenarioNames, "Scenario " .. index)
 		validateConfig(scenario.config)
+		if scenario.destroyed_crystal_skill_id ~= nil then
+			check(type(scenario.destroyed_crystal_skill_id) == "string" and data.skills[scenario.destroyed_crystal_skill_id],
+				"destroyed_crystal_skill_id must be a granted skill ID.")
+			check(scenario.config.verglasDestroyedCrystalLife == nil,
+				"Use either destroyed_crystal_skill_id or verglasDestroyedCrystalLife in a scenario.")
+		end
 		local enemyType = scenario.config.enemyIsBoss
 		check(enemyType ~= nil and integer(scenario.config.enemyLevel, 1, data.misc.MaxEnemyLevel),
 			"Scenario " .. scenario.name .. " requires explicit enemyIsBoss and enemyLevel.")
@@ -518,6 +558,8 @@ local function compareScenarios(arguments)
 					for key in pairs(override.config) do
 						check(not isEncounterOption(key) and scenario.config[key] == nil,
 							"Build overrides cannot change shared configuration: " .. key)
+						check(not scenario.destroyed_crystal_skill_id or key ~= "verglasDestroyedCrystalLife",
+							"Build overrides cannot replace derived crystal life.")
 					end
 					check(next(override.config) == nil or (override.note and override.note:match("%S")),
 						"Build-specific configuration requires an assumption note for " .. name)
@@ -528,14 +570,27 @@ local function compareScenarios(arguments)
 
 	local prepared, treeVersion = { }, nil
 	for index, entry in ipairs(builds) do
-		local ok, result = pcall(evaluate, { base_xml = entry.base_xml, spec = entry.spec })
+		local ok, result, components = pcall(function()
+			local evaluation = evaluate({ base_xml = entry.base_xml, spec = entry.spec })
+			return evaluation, mechanics.referenceComponents(build)
+		end)
 		if ok then
 			check(not treeVersion or treeVersion == result.tree_version, "Use the same passive tree version for all builds.")
 			treeVersion = result.tree_version
 			prepared[index] = { xml = result.xml, original_skill = result.main_skill,
-				original_selection = result.skill_selection }
+				original_selection = result.skill_selection, components = components }
 		else
 			prepared[index] = { error = tostring(result) }
+		end
+	end
+
+	local referenceChanges = { }
+	if prepared[1].components then
+		for index = 2, #prepared do
+			if prepared[index].components then
+				t_insert(referenceChanges, { name = builds[index].name, status = "review_candidates",
+					changes = mechanics.referenceChanges(prepared[1].components, prepared[index].components) })
+			end
 		end
 	end
 
@@ -554,15 +609,18 @@ local function compareScenarios(arguments)
 			if preparedBuild.error then
 				row.error = preparedBuild.error
 			else
-				local ok, result, effective = pcall(function()
+				local ok, result, effective, crystal = pcall(function()
 					loadBuild(preparedBuild.xml)
 					resetCombatConfig()
 					applySpec({ config = config, selection = arguments.selection })
-					return snapshot({ }, criteria), effectiveCombatConfig(config)
+					local destroyed = scenario.destroyed_crystal_skill_id
+						and evaluateDestroyedCrystal(scenario.destroyed_crystal_skill_id)
+					return snapshot({ }, criteria), effectiveCombatConfig(config), destroyed
 				end)
 				if ok then
 					row.result = result
 					row.effective_combat_config = effective
+					row.destroyed_ice_crystal = crystal
 				else
 					row.error = tostring(result)
 				end
@@ -571,7 +629,8 @@ local function compareScenarios(arguments)
 		end
 		results[index] = { name = scenario.name, config = scenario.config, builds = rows }
 	end
-	return { tree_version = treeVersion, calculation = "configured_snapshot", scenarios = results }
+	return { tree_version = treeVersion, calculation = "configured_snapshot", scenarios = results,
+		reference_build = builds[1].name, reference_changes = referenceChanges }
 end
 
 local function reviewSkill(arguments)

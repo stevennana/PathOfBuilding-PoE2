@@ -1182,7 +1182,9 @@ describe("TestSkills", function()
 
 		build.skillsTab:PasteSocketGroup("Barrage 20/0  1")
 		runCallback("OnFrame")
-		assert.True(build.calcsTab.mainOutput.TotalDPS > iceShotDPS)
+		assert.are.equals(2, build.calcsTab.mainOutput.BarrageRepeats)
+		assert.are.equals(2, build.calcsTab.mainOutput.BarrageDamageMultiplier)
+		assert.True(math.abs(build.calcsTab.mainOutput.TotalDPS - iceShotDPS * 2) < 0.01)
 	end)
 
 	it("Test Unwilling Offering", function()

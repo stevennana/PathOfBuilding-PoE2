@@ -75,6 +75,7 @@ SCENARIO = {
     "type": "object", "required": ["name", "config"], "additionalProperties": False,
     "properties": {
         "name": {"type": "string"},
+        "destroyed_crystal_skill_id": {"type": "string", "description": "Measure crystal life from this active skill and assume one crystal was destroyed."},
         "config": dict(CONFIG_INPUT, required=["enemyIsBoss", "enemyLevel"]),
         "overrides": {"type": "object", "additionalProperties": {
             "type": "object", "additionalProperties": False,

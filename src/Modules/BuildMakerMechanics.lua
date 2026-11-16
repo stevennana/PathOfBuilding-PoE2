@@ -25,19 +25,21 @@ local twister = {
 		},
 		{
 			id = "ice_crystal",
-			required_supports = { FrostWallPlayer = "SupportGlacierPlayer" },
-			observations = { "frost_wall_glacier_linked", "verglas_linked" },
+			required_skills = { "FrostWallPlayer" },
+			required_supports = { TwisterPlayer = "SupportVerglasPlayer" },
+			observations = { "frost_wall_glacier_linked", "verglas_linked", "verglas_extra_cold_pct" },
 			components = { "Frost Wall", "Glacier", "Verglas" },
-			check = "Read IceCrystalLife with Frost Wall selected. Verify the cold damage from destroying a crystal, with and without Glacier. The Twister snapshot does not reproduce the destruction event.",
+			config = { "verglasDestroyedCrystalLife" },
+			check = "Compare an assumed Frost Wall crystal destruction with and without Glacier. Check actual crystal destruction frequency and buff uptime separately.",
 			sources = { "Data/Skills/sup_int.lua", "Modules/CalcOffence.lua" },
 		},
 		{
 			id = "elemental_ground_and_trinity",
 			required_skills = { "TrinityPlayer" },
-			observations = { "trinity_enabled", "trinity_resonance_setting", "elemental_ground_settings" },
+			observations = { "trinity_enabled", "trinity_resonance_setting", "elemental_ground_settings", "taming_grants_ground" },
 			components = { "The Taming", "Trinity" },
 			config = { "twisterFire", "twisterCold", "twisterLightning", "configResonanceCount" },
-			check = "Test The Taming with explicit ground settings. Check Spirit availability, which element leads on alternating hits and how much Resonance stays active during the encounter.",
+			check = "Compare The Taming with manual ground flags off. Check Spirit availability, which element leads on alternating hits and how much Resonance stays active during the encounter.",
 			sources = { "Data/Uniques/ring.lua", "Data/Skills/act_int.lua", "Modules/ConfigOptions.lua" },
 		},
 	},
@@ -118,6 +120,7 @@ local function barrageEvidence(skill, useAltQuality)
 		effective_quality = effect.quality,
 		quality_preservation_pct = preservationStat(effect, useAltQuality),
 		observed_support_preservation_pct = supports,
+		observed_gem_preservation_pct = preservationStat(effect, useAltQuality) + (supports["Perpetual Charge"] or 0),
 	}
 end
 
@@ -133,6 +136,8 @@ local function observeTwister(build)
 		},
 		frost_wall_glacier_linked = false,
 		verglas_linked = false,
+		verglas_extra_cold_pct = build.calcsTab.mainOutput.VerglasExtraColdPercent,
+		taming_grants_ground = false,
 		trinity_enabled = false,
 		requires_verification = { "total_charge_preservation_and_rotation", "crystal_destruction_and_verglas",
 			"ground_and_trinity_uptime", "projectile_hits_per_use" },
@@ -142,6 +147,8 @@ local function observeTwister(build)
 		if not effect.statSet.skillFlags.disable then
 			if effect.grantedEffect.id == "TwisterPlayer" then
 				evidence.verglas_linked = evidence.verglas_linked or hasSupport(skill, "SupportVerglasPlayer")
+				evidence.taming_grants_ground = evidence.taming_grants_ground
+					or not not skill.skillModList:Flag(skill.skillCfg, "WindSkillsHaveAllElementalGrounds")
 			elseif effect.grantedEffect.id == "BarragePlayer" then
 				evidence.barrage = barrageEvidence(skill, env.useAltGemQualityStats)
 			elseif effect.grantedEffect.id == "FrostWallPlayer" then
@@ -151,7 +158,65 @@ local function observeTwister(build)
 			end
 		end
 	end
+	if evidence.taming_grants_ground then
+		evidence.elemental_ground_settings = { fire = true, cold = true, lightning = true }
+	end
 	return evidence
+end
+
+function mechanics.referenceComponents(build)
+	local player = build.calcsTab.mainEnv.player
+	local components = { skills = { }, links = { }, equipment = { }, notables = { } }
+	for _, skill in ipairs(player.activeSkillList) do
+		local effect = skill.activeEffect
+		if not effect.statSet.skillFlags.disable then
+			local id = effect.grantedEffect.id
+			components.skills[id] = effect.grantedEffect.name
+			for _, linked in ipairs(skill.effectList) do
+				local support = linked.grantedEffect
+				if support.support then
+					components.links[id .. "/" .. support.id] = support.name
+				end
+			end
+		end
+	end
+	for slot, item in pairs(player.itemList) do
+		local mods = { }
+		for _, lines in ipairs({ item.implicitModLines, item.explicitModLines, item.enchantModLines }) do
+			for _, mod in ipairs(lines) do
+				table.insert(mods, mod.line)
+			end
+		end
+		table.sort(mods)
+		components.equipment[slot] = item.name .. "\n" .. table.concat(mods, "\n")
+	end
+	for id, passive in pairs(build.spec.allocNodes) do
+		if passive.type == "Notable" or passive.type == "Keystone" then
+			components.notables[tostring(id)] = passive.dn
+		end
+	end
+	return components
+end
+
+function mechanics.referenceChanges(reference, candidate)
+	local changes = { }
+	for kind, before in pairs(reference) do
+		local after = candidate[kind]
+		local rows = { }
+		for key, value in pairs(before) do
+			if value ~= after[key] then
+				table.insert(rows, { id = key, before = value, after = after[key] })
+			end
+		end
+		for key, value in pairs(after) do
+			if not before[key] then
+				table.insert(rows, { id = key, after = value })
+			end
+		end
+		table.sort(rows, function(a, b) return a.id < b.id end)
+		changes[kind] = rows
+	end
+	return changes
 end
 
 local function observeEntangle(build)

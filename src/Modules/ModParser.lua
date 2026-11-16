@@ -3383,6 +3383,7 @@ local specialModList = {
 	-- Mercenary - Gemling
 	["attribute requirements of gems can be satisi?fied by your highest attribute"] = { flag("GemAttributeRequirementsSatisfiedByHighestAttribute") },
 	["gem quality grants socketed skills an additional effect"] = { flag("GemlingQuality") },
+	["wind skills which can be boosted by elemental ground surfaces count as being boosted by ignited, shocked, and chilled ground"] = { flag("WindSkillsHaveAllElementalGrounds") },
 	["you can use two copies of the same support gem in different skills"] = { mod("MaxSupportGemCopies", "OVERRIDE", 2) },
 	["you can use each type of support gem an additional time in different skills"] = { mod("MaxSupportGemCopies", "OVERRIDE", 2) },
 	["skills have (%d+)%% increased critical hit chance per connected blue support gem"] = function(num) return {

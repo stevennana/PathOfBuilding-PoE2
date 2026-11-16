@@ -699,6 +699,10 @@ local configSettings = {
 	{ var = "twisterLightning", type = "check", label = "Twister gained ^xADAA47Lightning^7 Element:", ifSkill = "Twister", tooltip = "Twister has passed over ^xADAA47Lightning^7 Ground or consumed a ^xADAA47Lightning^7 Whirlwind.", apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:TwisterLightning", "FLAG", true, "Config")
 	end },
+	{ var = "verglasDestroyedCrystalLife", type = "countAllowZero", label = "Destroyed Ice Crystal maximum Life (Verglas):", ifSkill = "Frost Wall",
+		tooltip = "Models the active Verglas buff from a single destroyed Ice Crystal with this maximum Life.", apply = function(val, modList)
+		modList:NewMod("VerglasDestroyedCrystalLife", "BASE", m_max(val, 0), "Config")
+	end },
 	{ label = "Unhinge:", ifSkill = "Unhinge" },
 	{ var = "conditionInsane", type = "check", label = "Are you Insane?", ifCond = "Insane", apply = function(val, modList, enemyModList)
 		modList:NewMod("Condition:Insane", "FLAG", true, "Config")

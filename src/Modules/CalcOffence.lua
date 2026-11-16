@@ -553,6 +553,25 @@ function calcs.offence(env, actor, activeSkill)
 		return
 	end
 
+	if activeSkill.activeEffect.grantedEffect.id == "TwisterPlayer" and skillModList:Flag(skillCfg, "WindSkillsHaveAllElementalGrounds") then
+		skillCfg.skillCond.TwisterFire = true
+		skillCfg.skillCond.TwisterCold = true
+		skillCfg.skillCond.TwisterLightning = true
+	end
+	local destroyedCrystalLife = skillModList:Sum("BASE", skillCfg, "VerglasDestroyedCrystalLife")
+	if destroyedCrystalLife > 0 then
+		for _, support in ipairs(activeSkill.effectList) do
+			local effect = support.grantedEffect
+			if effect.id == "SupportVerglasPlayer" then
+				local stats = calcLib.buildSkillInstanceStats(support, effect, effect.statSets[1], env.useAltGemQualityStats)
+				output.VerglasExtraColdPercent = m_floor(destroyedCrystalLife / 2000)
+					* stats["support_crystalshatter_buff_damage_%_gained_as_extra_cold_per_2000_crystal_life"]
+				skillModList:ReplaceMod("SkillDamageGainAsCold", "BASE", output.VerglasExtraColdPercent, "Skill:SupportVerglasPlayer")
+				break
+			end
+		end
+	end
+
 	-- Calculate armour break
 	output.ArmourBreakPerHit = calcLib.val(skillModList, "ArmourBreakPerHit", skillCfg)
 
@@ -1113,9 +1132,12 @@ function calcs.offence(env, actor, activeSkill)
 	end
 	if activeSkill.skillTypes[SkillType.Barrageable] and skillModList:Flag(nil, "SequentialProjectiles") and not skillModList:Flag(nil, "OneShotProj") and not skillModList:Flag(nil, "NoAdditionalProjectiles") and not skillModList:Flag(nil, "TriggeredBySnipe") then
 		-- Applies DPS multiplier based on projectile count
-		if skillModList:Sum("BASE", skillCfg, "BarrageRepeats") > 0 then
-			local dpsMulti = (1 + skillModList:Sum("BASE", skillCfg, "BarrageRepeats")) * (calcLib.mod(skillModList, skillCfg, "BarrageRepeatDamage"))
-			skillModList:NewMod("DPS", "MORE", dpsMulti, "Barrage Repeats")
+		local repeats = skillModList:Sum("BASE", skillCfg, "BarrageRepeats")
+		if repeats > 0 then
+			local repeatDamage = repeats * calcLib.mod(skillModList, skillCfg, "BarrageRepeatDamage")
+			output.BarrageRepeats = repeats
+			output.BarrageDamageMultiplier = 1 + repeatDamage
+			skillModList:NewMod("DPS", "MORE", repeatDamage * 100, "Barrage Repeats")
 		else
 			local additionalProjectiles = (skillModList:Sum("BASE", skillCfg, "ProjectileCount") + 2 * skillModList:Sum("BASE", skillCfg, "TwoAdditionalProjectilesChance") / 100 + skillModList:Sum("BASE", skillCfg, "SurpassingProjectileChance") / 100 - 1) * skillModList:More(skillCfg, "ProjectileCount")
 			if additionalProjectiles > 0 then

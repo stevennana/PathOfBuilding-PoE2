@@ -10,8 +10,8 @@ Shared infrastructure loads and exports builds in a separate PoB process, resolv
 
 | Layer | Responsibility | Output passed to the next layer |
 | --- | --- | --- |
-| L1. Build scope and screening | Record the requested main skill, required ascendancy, game/tree version, encounter goal and any level, gear or budget constraints. Summarize each reference's level, selected skill and component, gear and warnings. Flag material mismatches and missing information. | The comparison scope, comparable references, and references that can still supply ideas for candidates. |
-| L2. Build mechanics and candidates | Identify damage scaling, skill roles, enabling gear or passives, and conditions that keep the build working. Store reusable interactions and prerequisites in versioned skill profiles. Group references by shared build design and propose candidates for materially different approaches. | Candidate designs, prerequisites, and hypotheses to test. |
+| L1. Build scope and screening | Record the requested main skill, required ascendancy, game/tree version, encounter goal and any level, gear or budget constraints. Summarize each reference's original main skill, component, gear and warnings. Resolve required granted skills against their actual passive or equipment sources before treating a reference as a performance benchmark. | The comparison scope, comparable references, and references that can still supply ideas for candidates. |
+| L2. Build mechanics and candidates | Identify damage scaling, skill roles, enabling gear or passives, and conditions that keep the build working. For a meta skill, identify the linked active skill and check that it can run under the meta skill's rules. Store reusable interactions and prerequisites in versioned skill profiles. Group references by shared build design and propose candidates for materially different approaches. | Candidate designs, prerequisites, and hypotheses to test. |
 | L3. PoB comparison and feasibility | Select the same skill and damage component. Use shared encounter settings and record build-specific assumptions. Isolate important gear, gem and tree changes against a common baseline, then compare complete builds. Check attributes, passive allocation, resistances, reservation, energy shield, mana pool, per-cast cost and regeneration. | Reproducible snapshots, trade-offs, feasibility warnings, and priorities for detailed verification. |
 | L4. Detailed verification | Verify interactions that could change a recommendation, such as overlapping hits, trigger frequency, uptime and mana sustain across a rotation. Use PoB breakdowns where the engine models an effect and gameplay evidence where needed. | Supported conclusions, unresolved mechanics and the evidence needed to resolve them. |
 
@@ -33,6 +33,28 @@ Shared infrastructure loads and exports builds in a separate PoB process, resolv
 
 Implement native Abyssal Lich generation in the shared infrastructure first so that Entangle fixtures can be built from a specification. Use PoB's passive-tree substitution rules to resolve the selected ascendancy before validating nodes, and support socketing its ascendancy jewel through the specification. Then add the L2 profile, L3 component selection and scenario checks, and L4 evidence reporting. Keep Spark and Twister in the regression suite.
 
+### Twister and reference discovery follow-up
+
+| Layer | Planned behavior |
+| --- | --- |
+| L1 | Keep the first build as the explicit comparison reference and diff active components before applying combat settings. |
+| L2 | Report added, removed or changed active skills, support links, equipment affixes and allocated notables for investigation. A difference supplies a candidate for review. Use versioned profiles for established interactions and record unknown interactions as open hypotheses. |
+| L3 | Measure Barrage's empowered damage and repeats, apply The Taming's ground effects to Twister from its equipped item modifier, and calculate Verglas's extra cold damage from the measured maximum life of an explicitly assumed destroyed crystal. Isolate each contributor before combining them. |
+| L4 | Keep the chance to retain Frenzy charges, opening generation, repeated charge use, shatter frequency, projectile overlap and Trinity uptime as independent evidence requirements. Use the observed gem contribution as a starting value. |
+
+### Hollow Focus and Hollow Form follow-up
+
+The Hades reference export lists Hollow Focus and Hollow Form without allocating either granting passive. It selects Flicker Strike as the original main skill and has only Mobility in the Hollow Form group. Use this case to guide source validation. Keep its charge-generation links available for candidate review.
+
+| Layer | Work from the Hades comparison |
+| --- | --- |
+| L1 | Resolve required granted skills using PoB's resolved skill source, the allocated passive or equipped item in the relevant weapon set, and the game/tree version. Report the original main skill, the resolved grant source and any unresolved grant alongside existing Spirit and allocation warnings. A missing grant for a required skill prevents that reference from qualifying for the corresponding performance comparison. Retain the reference and its build-component differences for review. |
+| L2 | Add a versioned Martial Artist profile with separate roles for Hollow Focus, Hollow Form and the melee attack socketed in Hollow Form. Check the linked attack with the game's support eligibility rules. Record Blind II to Blindside. Define Killing Palm with Lingering Illusion as the baseline charge source, and Shattering Palm with Culmination II, Ailith's Chimes and Charge Profusion II as the Combo-based candidate. Record Living Lightning II as conditional on a source of lightning hits. |
+| L3 | Validate both grants and the Hollow Form attack before running the main-damage comparison. Use the same Pinnacle level, distance, attack component and blind setting when comparing applicable rows. Report the linked attack's average hit and the bell shockwave independently. Compare opening and charged states by holding other inputs fixed. Report any PoB-modeled difference and identify the extra images from charge consumption as a game-data rule when the engine does not model their output. Compare gear, supports, reservation and per-cast cost before proposing a winner. |
+| L4 | Measure time to the first Power Charge and compare charge generation against charge consumption over the same boss window for both candidates. Record Combo available for Shattering Palm and bell culls separately. Verify image creation cadence, how many of each image's hits reach the same enemy, blind uptime and mana use while channeling before publishing sustained damage. Prioritize checks that could change the recommended charge source. |
+
+Implement and test the shared grant check first. Then add the Hollow skill profile and eligible linked-attack check. Use those checks to qualify references before running the same-build charge and damage experiments. Re-run affected L3 and L4 checks when a granted skill, linked attack or charge-source assumption changes.
+
 ## Acceptance criteria
 
 | Area | Pass condition |
@@ -51,6 +73,11 @@ Implement native Abyssal Lich generation in the shared infrastructure first so t
 | Candidate feasibility | A damage upgrade that loses capped resistance or runs a mana deficit surfaces those changes with the DPS gain. An import with a detected passive or attribute warning keeps the warning visible and is excluded from ready-to-use recommendations. Mana reports identify any recent-critical-hit dependency and distinguish repeated-cast mana balance from verified rotation sustainability. |
 | Layer boundaries | A new reference with a different item roll uses an existing L2 design and changes the L3 candidate data. A newly supported synergy extends its versioned L2 profile and exercises the L3 and L4 checks that use it. A shared rule change has regression coverage across distinct builds. |
 | Entangle evidence limits | Report fissure DPS and average vine hit with their own units. Report configured values for shock and blind and leave their actual uptime unverified. Leave overgrowth explosion frequency, overlapping hits, Trickster's Shard copy output and Cast on Critical trigger frequency unverified until there is evidence for each. Keep these contributions out of any claimed total rotation DPS. |
+| Twister main damage | With manual ground flags off, equipping The Taming applies all three elements to Twister. A scenario that assumes a destroyed Frost Wall crystal derives its life and raises Twister damage only when Verglas is linked. Glacier raises the measured life and damage. A later scenario without destruction restores its baseline damage. |
+| Reference discovery | Comparing builds with and without Glacier or The Taming exposes the changed link and ring in the same generic output used for other skills. The report marks differences as review candidates. |
+| Granted-skill screening | Test a local import with Hollow skill entries and missing grant nodes, and a second import with both legitimate grants. The missing-grant reference is flagged before ranking and stays available for component review. The valid import preserves its grant sources after export and reload. An independently granted skill, such as Reap from an equipped staff, passes through the same shared check. |
+| Hollow Form linked attack | Test imports with Whirling Assault, a support-only group and an ineligible active skill in the meta slot. Only the eligible attack qualifies for Form damage comparison. The report names the original main skill, valid Form attack and unmet prerequisite where applicable. |
+| Hollow damage and charges | Under a shared Pinnacle configuration, report the linked attack's average hit separately from the Focus shockwave. An isolated blind toggle shows the Blindside contribution when linked. Compare opening and charged states and record whether PoB models the extra images. A missing image or resource measurement leaves rotation damage and charge-sustain conclusions pending. |
 
 The first version covers ordinary gem groups, equipment slots, passive paths and PoB configuration. Market prices, an automatic optimizer and live editing of the open PoB window are future work.
 
@@ -102,7 +129,13 @@ The fixture compares an Amazon and a Gemling Legionnaire at the start of a Pinna
 
 Each scenario reloads the build and restores PoB defaults for the General, Skill Options, When In Combat, For Effective DPS and Enemy Stats sections before applying the shared settings. Quest rewards and custom modifiers remain attached to the build. A build-specific override requires an assumption note and cannot change enemy stats or replace a key present in the shared config. Each row reports the submitted `applied_config` and the resolved `effective_combat_config`, including active defaults and supplied settings. Unspecified false combat flags are omitted.
 
-Barrage's extra quality effect and Perpetual Charge are shown as separate observed contributions. Establishing total charge preservation also requires checking the other sources and starting charge generation. Select Frost Wall as the main skill to inspect `IceCrystalLife` and verify Glacier. Use gameplay evidence for the damage window after a crystal breaks, Trinity uptime, and the number of Twister hits that land per use.
+For a main-damage check, compare Twister at zero and three Whirlwind stages, then repeat the same setup with Barrage off and on at zero and three Frenzy charges. Read `BarrageRepeats` and `BarrageDamageMultiplier` with the selected skill's DPS. These numbers describe an empowered attack snapshot. Barrage's alternate quality effect and Perpetual Charge are separate observations, and charge generation and preservation still need evidence for sustained use.
+
+Compare Trinity at several explicit Resonance counts. Twister gains all three ground effects from an equipped The Taming, and the report distinguishes the ring's contribution from manual ground flags.
+
+To compare Verglas after a crystal break, set `destroyed_crystal_skill_id` to `FrostWallPlayer` in the scenario and select Twister as the common damage skill. Build Maker measures the crystal's maximum life separately for each build, restores Twister and reports `VerglasExtraColdPercent` when the support applies. `destroyed_ice_crystal.status` records the assumption or indicates an unavailable source. Direct PoB evaluations may specify `verglasDestroyedCrystalLife` in `config`. Gameplay evidence is still needed for shatter cadence, effect uptime and overlapping hits.
+
+Scenario comparisons also return `reference_changes` against the first build, based on each prepared build's active equipment, skills, support links and allocated notables. These changes are candidates for investigation. The report's versioned mechanic profiles and scenario results provide separate evidence for known interactions.
 
 ## Run the acceptance tests
 
