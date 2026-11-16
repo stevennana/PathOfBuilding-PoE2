@@ -140,6 +140,27 @@ class BuildMakerTest(unittest.TestCase):
 
 
 class SparkRegenerationTest(unittest.TestCase):
+    def test_explicit_variants_combine_measured_slot_upgrades(self):
+        request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
+        baseline = copy.deepcopy(request["baseline"])
+        items = baseline["equipment"]
+        variants = [
+            {"id": "wand", "changes": {"equipment": {"Weapon 1": items["Weapon 1"].replace(
+                "104% increased Spell Damage", "140% increased Spell Damage")}}},
+            {"id": "ring", "changes": {"equipment": {"Ring 1": items["Ring 1"] + "\n25% increased Spell Damage"}}},
+        ]
+        report = run_request("optimize", {**request, "metric": "CombinedDPS", "variants": variants})
+        rows = {row["id"]: row for row in report["candidates"]}
+        winner = rows[report["winner"]]
+        self.assertEqual(2, winner["round"])
+        self.assertEqual({"baseline/wand", "baseline/ring"}, set(winner["parents"]))
+        self.assertEqual(set(winner["parents"]), {entry["candidate"] for entry in winner["trigger_evidence"]})
+        self.assertTrue(all(winner["scenarios"][0]["value"] > rows[parent]["scenarios"][0]["value"]
+                            for parent in winner["parents"]))
+        self.assertEqual(baseline, request["baseline"])
+        self.assertEqual(baseline["skills"], report["winner_spec"]["skills"])
+        self.assertEqual(winner["scenarios"][0]["value"], report["reopened"][0]["value"])
+
     def test_spark_regenerates_from_measured_mana_headroom(self):
         request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
         baseline = copy.deepcopy(request["baseline"])

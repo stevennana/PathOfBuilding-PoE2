@@ -150,12 +150,22 @@ TOOLS = {
                 "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
             }},
         }, ("candidates",)),
-        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Supports Twister, Entangle and Spark on tree 0_5. Uses shared scenarios and returns a verified share code and candidate history.", {
+        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Use a skill profile or explicit single-axis variants. Uses shared scenarios and returns a verified share code and candidate history.", {
             "baseline": BUILD_SPEC,
             "selection": SKILL_SELECTION,
             "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
             "criteria": FEASIBILITY_CRITERIA,
             "rounds": {"type": "integer", "minimum": 1, "maximum": 3},
+            "metric": {"type": "string", "enum": ["AverageDamage", "CombinedDPS", "TotalDPS"]},
+            "variants": {"type": "array", "minItems": 1, "maxItems": 12, "items": {
+                "type": "object", "required": ["id", "changes"], "additionalProperties": False, "properties": {
+                    "id": {"type": "string"},
+                    "changes": {"type": "object", "maxProperties": 1, "additionalProperties": False, "properties": {
+                        "skills": BUILD_SPEC["properties"]["skills"],
+                        "equipment": {"type": "object", "maxProperties": 1, "additionalProperties": {"type": "string"}},
+                    }},
+                },
+            }},
         }, ("baseline", "selection", "scenarios")),
         tool("review_build_skill", "Inspect an active skill before choosing a build. Includes relevant interactions, candidate ascendancies and validation checks where a reviewed profile exists.", {
             "gem_id": {"type": "string", "description": "Active gem ID returned by search_build_data."},

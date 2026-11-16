@@ -126,6 +126,21 @@ The archived Build Maker draft reproduced 6,443.63 DPS. The Archmage seed reache
 
 For a separate equipment-and-tree pass, declare the gear tier and passive-point budget first. Measure effective skill level, maximum mana and critical scaling one axis at a time before combining them. Require the combined variant to pass reservation and repeated-cast checks. Preserve the gem-only run as the control for attributing the additional gain.
 
+#### Search explicit equipment and gem variants
+
+For any supported PoB damage component, `optimize` accepts an explicit `metric` and up to twelve `variants`. Each variant has an `id` and `changes` that replace one equipment slot or the complete gem groups. This search uses the complete baseline specification and shared scenarios. Candidate slots and item text come from the request.
+
+| Layer | Shared check |
+| --- | --- |
+| L1 | Freeze the original report's skill component, execution mode, encounter and feasibility criteria. Record item provenance and keep the gem-only result available beside the equipment trials. |
+| L2 | Measure each proposed change independently. Take the best eligible improvement from each of up to four distinct axes and retest each pair. A pair can combine equipment slots or link and equipment changes. |
+| L3 | Use PoB for requirements, eligibility and damage in every shared scenario. Rank using the lowest relative gain, then mean gain across scenarios. Record each combination's parents and measured gains. Reopen the winning PoB export and verify its output. |
+| L4 | Keep hit damage distinct from ailment damage, repeatability and overlap. An item swap can change several affixes, so reserve single-affix or gem-level controls for attributing its effect. |
+
+The Shield Wall check uses a public slot swap, an effective gem-level control and the archived draft's fixed-gear gem trials. An unrelated Spark fixture verifies that the same search can combine eligible improvements in two slots.
+
+In the Shield Wall snapshot, the public shield had 1,626 local Armour and the draft shield had 778. Swapping the draft shield onto the public build reduced average hit from 68,018 to 41,119. Matching the draft's effective gem level of 23 independently yielded 35,768. With draft gear fixed, Physical Mastery raised the draft's hit from 9,097 to 9,953. The explicit search then combined the public shield and weapon on the draft, yielding 26,034 per hit (+186.2%). The combined build met the opening checks and had a negative repeated-cast mana balance. The public-to-draft gear provenance and remaining repeatability checks stay in the report.
+
 #### Example handoffs
 
 - **The Taming as the required item.** L1 resolves the variant with all three elemental-ground effects. L2 proposes Twister and records Trinity as a separate conditional scaling candidate. L3 isolates the ring with manual ground flags off and Resonance held fixed, then measures Resonance while keeping the ring equipped. L4 checks whether the build can maintain enough Resonance or other conditional effects for the recommendation.

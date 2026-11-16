@@ -3,6 +3,7 @@
 import json
 import math
 from copy import deepcopy
+from itertools import combinations
 
 from build_maker_profiles import PROFILES, gem
 
@@ -58,12 +59,13 @@ def read_measurements(report, metric):
             stats = result.get("stats", {})
             selection = result.get("skill_selection") or {}
             reason = exclusions.get(name)
-            if not reason and metric == "CombinedDPS" and selection.get("damage_display") == "average_hit":
+            if not reason and metric in ("CombinedDPS", "TotalDPS") and selection.get("damage_display") == "average_hit":
                 reason = "combined_damage_is_average_hit"
             if not reason and stats.get(metric, 0) <= 0:
                 reason = "non_positive_damage"
             measured.setdefault(name, []).append({
                 "name": scene["name"], "value": stats.get(metric), "stats": stats,
+                "execution_modes": selection.get("execution_modes"),
                 "eligible": reason is None, "reason": reason, "error": row.get("error"),
                 "warnings": result.get("warnings", []),
                 "failed_checks": {key: check for key, check in result.get("feasibility", {}).get("checks", {}).items()
@@ -73,10 +75,43 @@ def read_measurements(report, metric):
     return measured
 
 
+def search_variants(entries):
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 12:
+        raise ValueError("Supply between one and twelve single-axis variants.")
+    variants = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != {"id", "changes"}:
+            raise ValueError("Each variant needs an id and changes.")
+        name, changes = entry["id"], entry["changes"]
+        if not isinstance(name, str) or not name.strip() or "/" in name or name in variants:
+            raise ValueError("Variant IDs must be unique non-empty names without '/'.")
+        if not isinstance(changes, dict) or len(changes) != 1:
+            raise ValueError("A variant must change one equipment slot or the gem groups.")
+        if "skills" in changes and isinstance(changes["skills"], list) and changes["skills"]:
+            axis = ("skills",)
+        else:
+            equipment = changes.get("equipment")
+            if not isinstance(equipment, dict) or len(equipment) != 1:
+                raise ValueError("An equipment variant must specify exactly one slot.")
+            slot, item = next(iter(equipment.items()))
+            if not isinstance(slot, str) or not slot.strip() or not isinstance(item, str) or not item.strip():
+                raise ValueError("Supply PoB item text for the changed slot.")
+            axis = ("equipment", slot)
+        variants[name] = (axis, changes)
+    return variants
+
+
+def apply_variant(spec, changes):
+    result = {**spec, **changes}
+    if "equipment" in changes:
+        result["equipment"] = {**spec["equipment"], **changes["equipment"]}
+    return result
+
+
 def optimize(arguments, run_request):
-    allowed = {"baseline", "scenarios", "criteria", "selection", "rounds"}
+    allowed = {"baseline", "scenarios", "criteria", "selection", "rounds", "metric", "variants"}
     if not isinstance(arguments, dict) or set(arguments) - allowed:
-        raise ValueError("Supply baseline, scenarios, selection and optional criteria and rounds.")
+        raise ValueError("Supply baseline, scenarios, selection and optional criteria, rounds, metric and variants.")
     baseline = arguments.get("baseline")
     selection = arguments.get("selection")
     scenarios = arguments.get("scenarios")
@@ -86,6 +121,8 @@ def optimize(arguments, run_request):
         raise ValueError("Candidate generation needs a complete baseline specification with an explicit tree version.")
     if not isinstance(baseline["tree_version"], str):
         raise ValueError("Tree version must be text.")
+    if not isinstance(baseline["equipment"], dict):
+        raise ValueError("Supply equipment keyed by slot.")
     skills = baseline["skills"]
     if not isinstance(skills, list) or not skills or any(
         not isinstance(group, list) or not group or any(
@@ -102,18 +139,24 @@ def optimize(arguments, run_request):
         raise ValueError("Supply one to six shared scenarios without build-specific overrides.")
     if type(rounds) is not int or not 1 <= rounds <= 3:
         raise ValueError("Round count must be an integer between 1 and 3.")
-    profile = PROFILES.get((baseline["tree_version"], selection["skill_id"]))
-    if not profile:
-        raise ValueError("No candidate-generation profile for this tree version and skill.")
     main_group = baseline.get("main_group", 1)
     if type(main_group) is not int or not 1 <= main_group <= len(skills):
         raise ValueError("The baseline main group must point to a supplied skill group.")
-    if sum(group[0]["id"] == profile["active_gem"] for group in skills) != 1:
-        raise ValueError("The baseline must have one skill group for the profile's active gem.")
-
-    metric = profile["metrics"].get(selection["component"])
-    if not metric:
-        raise ValueError("The selected component is not supported by this candidate-generation profile.")
+    variants = search_variants(arguments["variants"]) if "variants" in arguments else None
+    profile = {}
+    if variants:
+        metric = arguments.get("metric")
+        if metric not in ("AverageDamage", "CombinedDPS", "TotalDPS") or rounds > 2:
+            raise ValueError("Variant search needs an explicit damage metric and one or two rounds.")
+    else:
+        profile = PROFILES.get((baseline["tree_version"], selection["skill_id"]))
+        if not profile:
+            raise ValueError("No candidate-generation profile for this tree version and skill. Supply explicit variants to start.")
+        if sum(group[0]["id"] == profile["active_gem"] for group in skills) != 1:
+            raise ValueError("The baseline must have one skill group for the profile's active gem.")
+        metric = profile["metrics"].get(selection["component"])
+        if not metric or "metric" in arguments:
+            raise ValueError("Use a component and its default metric from the candidate-generation profile.")
     shared = {"selection": selection, "scenarios": scenarios, "optimization": {
         "metric": metric, "anchors": [{"kind": "skill", "id": selection["skill_id"]}],
     }}
@@ -121,7 +164,10 @@ def optimize(arguments, run_request):
         shared["criteria"] = arguments["criteria"]
     specs = {"baseline": baseline}
     records = {"baseline": {"id": "baseline", "round": 0}}
-    fingerprints = {json.dumps(baseline["skills"], sort_keys=True)}
+    def fingerprint(spec):
+        return json.dumps((spec["skills"], spec["equipment"]), sort_keys=True)
+
+    fingerprints = {fingerprint(baseline)}
     baseline_values = None
 
     def compare(builds):
@@ -142,27 +188,37 @@ def optimize(arguments, run_request):
             baseline_values = values
             for key in batch:
                 rows = measured[key]
+                for row, original in zip(rows, base):
+                    if row["eligible"] and row["execution_modes"] != original["execution_modes"]:
+                        row.update(eligible=False, reason="skill_execution_mismatch")
                 record = records[key]
                 record.update(scenarios=rows, eligible=all(row["eligible"] for row in rows))
                 if record["eligible"]:
                     ratios = [row["value"] / value for row, value in zip(rows, values)]
                     record["score"] = {"worst_ratio": min(ratios), "mean_ratio": math.fsum(ratios) / len(ratios)}
 
+    def register(key, spec, **record):
+        signature = fingerprint(spec)
+        if signature in fingerprints:
+            return None
+        fingerprints.add(signature)
+        specs[key] = spec
+        records[key] = {"id": key, **record}
+        return key
+
     def propose(parent, rule, evidence, round_number):
         skills = edit_skills(specs[parent]["skills"], rule["edits"])
         if skills is None:
             return None
-        fingerprint = json.dumps(skills, sort_keys=True)
-        if fingerprint in fingerprints:
-            return None
-        fingerprints.add(fingerprint)
-        key = f"{parent}/{rule['id']}"
-        specs[key] = {**specs[parent], "skills": skills}
-        records[key] = {"id": key, "parent": parent, "recipe": rule["id"], "round": round_number,
-                        "trigger_evidence": evidence}
-        return key
+        return register(f"{parent}/{rule['id']}", {**specs[parent], "skills": skills},
+                        parent=parent, recipe=rule["id"], round=round_number, trigger_evidence=evidence)
 
-    frontier = [key for rule in profile["seeds"] if (key := propose("baseline", rule, [], 1))]
+    if variants:
+        frontier = [key for name, (_, changes) in variants.items()
+                    if (key := register(f"baseline/{name}", apply_variant(baseline, changes), parent="baseline",
+                                        recipe=name, round=1, trigger_evidence=[]))]
+    else:
+        frontier = [key for rule in profile["seeds"] if (key := propose("baseline", rule, [], 1))]
     if not frontier:
         raise ValueError("The profile does not add a new candidate to this baseline.")
     for round_number in range(1, rounds + 1):
@@ -170,8 +226,23 @@ def optimize(arguments, run_request):
         if round_number == rounds:
             break
         next_frontier = []
+        if variants:
+            best_by_axis = {}
+            eligible = sorted((records[key] for key in frontier if records[key]["eligible"]
+                               and records[key]["score"]["worst_ratio"] > 1),
+                              key=lambda row: (row["score"]["worst_ratio"], row["score"]["mean_ratio"]), reverse=True)
+            for row in eligible:
+                axis, changes = variants[row["recipe"]]
+                best_by_axis.setdefault(axis, (row, changes))
+            for (left, _), (right, changes) in combinations(list(best_by_axis.values())[:4], 2):
+                evidence = [{"candidate": row["id"], "worst_ratio": row["score"]["worst_ratio"]} for row in (left, right)]
+                spec = apply_variant(specs[left["id"]], changes)
+                key = register(f"{left['id']}/{right['recipe']}", spec, parents=[left["id"], right["id"]],
+                               recipe="combine_measured_variants", round=round_number + 1, trigger_evidence=evidence)
+                if key:
+                    next_frontier.append(key)
         for parent in frontier:
-            for rule in profile["refinements"]:
+            for rule in profile.get("refinements", ()):
                 evidence = observations(rule, records[parent])
                 if evidence and (key := propose(parent, rule, evidence, round_number + 1)):
                     next_frontier.append(key)
