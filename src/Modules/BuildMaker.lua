@@ -1,6 +1,7 @@
 local json = require("dkjson")
 local mechanics = LoadModule("Modules/BuildMakerMechanics")
 local feasibility = LoadModule("Modules/BuildMakerFeasibility")
+local optimization = LoadModule("Modules/BuildMakerOptimization")
 local t_insert = table.insert
 local options, combatOptions = { }, { }
 local combatSections = { General = true, ["Skill Options"] = true, ["When In Combat"] = true,
@@ -393,7 +394,7 @@ local function validation(spec)
 	return warnings
 end
 
-local function snapshot(specification, criteria)
+local function snapshot(specification, criteria, objective)
 	local warnings = validation(specification)
 	local values = build.calcsTab.mainOutput
 	local stats = { }
@@ -413,7 +414,8 @@ local function snapshot(specification, criteria)
 			config[key] = value
 		end
 	end
-	local primaryEvidence, profileEvidence = mechanics.observe(build)
+	local skillSources = optimization.skillSources(build)
+	local primaryEvidence, profileEvidence = mechanics.observe(build, skillSources)
 	return {
 		stats = stats, warnings = warnings, level = build.characterLevel,
 		class = build.spec.curClassName, ascendancy = build.spec.curAscendClassName,
@@ -426,6 +428,8 @@ local function snapshot(specification, criteria)
 		enemy_level = env.enemyLevel,
 		mechanic_evidence = primaryEvidence,
 		mechanic_profiles = profileEvidence,
+		skill_sources = skillSources,
+		anchor_checks = objective and optimization.checkAnchors(build, objective, skillSources),
 	}
 end
 
@@ -521,8 +525,16 @@ local function registerName(entry, names, label)
 end
 
 local function compareScenarios(arguments)
-	checkFields(arguments, { builds = true, scenarios = true, selection = true, criteria = true }, "Scenario comparison")
+	checkFields(arguments, { builds = true, scenarios = true, selection = true, criteria = true, optimization = true }, "Scenario comparison")
 	local criteria = feasibility.criteria(arguments.criteria, checkFields, check)
+	local objective = arguments.optimization
+	if objective ~= nil then
+		optimization.validate(objective, checkFields, check, isArray)
+		if objective.metric == "AverageDamage" or objective.metric == "CombinedDPS" or objective.metric == "TotalDPS" then
+			check(isObject(arguments.selection) and type(arguments.selection.component) == "string",
+				"Damage optimization requires a shared skill selection and component.")
+		end
+	end
 	local builds, scenarios = arguments.builds, arguments.scenarios
 	check(isArray(builds) and #builds >= 2 and #builds <= 6, "Supply between two and six full builds.")
 	check(isArray(scenarios) and #scenarios >= 1 and #scenarios <= 6 and #scenarios * #builds <= 24,
@@ -533,9 +545,15 @@ local function compareScenarios(arguments)
 		registerName(entry, buildNames, "Build " .. index)
 	end
 	for index, scenario in ipairs(scenarios) do
-		checkFields(scenario, { name = true, config = true, overrides = true, destroyed_crystal_skill_id = true }, "Scenario " .. index)
+		checkFields(scenario, { name = true, config = true, overrides = true, destroyed_crystal_skill_id = true, runtime_checks = true }, "Scenario " .. index)
 		registerName(scenario, scenarioNames, "Scenario " .. index)
 		validateConfig(scenario.config)
+		if scenario.runtime_checks ~= nil then
+			check(objective and isArray(scenario.runtime_checks), "runtime_checks requires optimization and a list of pending checks.")
+			for _, pending in ipairs(scenario.runtime_checks) do
+				check(type(pending) == "string" and pending:match("%S"), "A pending runtime check must be non-empty text.")
+			end
+		end
 		if scenario.destroyed_crystal_skill_id ~= nil then
 			check(type(scenario.destroyed_crystal_skill_id) == "string" and data.skills[scenario.destroyed_crystal_skill_id],
 				"destroyed_crystal_skill_id must be a granted skill ID.")
@@ -594,7 +612,7 @@ local function compareScenarios(arguments)
 		end
 	end
 
-	local results = { }
+	local results, leaders, sensitive = { }, { }, false
 	for index, scenario in ipairs(scenarios) do
 		local rows = { }
 		for buildIndex, entry in ipairs(builds) do
@@ -615,7 +633,7 @@ local function compareScenarios(arguments)
 					applySpec({ config = config, selection = arguments.selection })
 					local destroyed = scenario.destroyed_crystal_skill_id
 						and evaluateDestroyedCrystal(scenario.destroyed_crystal_skill_id)
-					return snapshot({ }, criteria), effectiveCombatConfig(config), destroyed
+					return snapshot({ }, criteria, objective), effectiveCombatConfig(config), destroyed
 				end)
 				if ok then
 					row.result = result
@@ -628,9 +646,19 @@ local function compareScenarios(arguments)
 			rows[buildIndex] = row
 		end
 		results[index] = { name = scenario.name, config = scenario.config, builds = rows }
+		if objective then
+			local ranking = optimization.rank(rows, objective, scenario.runtime_checks)
+			results[index].ranking = ranking
+			if ranking.ranked[1] then
+				t_insert(leaders, { scenario = scenario.name, name = ranking.ranked[1].name })
+				sensitive = sensitive or ranking.ranked[1].name ~= leaders[1].name
+			end
+		end
 	end
 	return { tree_version = treeVersion, calculation = "configured_snapshot", scenarios = results,
-		reference_build = builds[1].name, reference_changes = referenceChanges }
+		reference_build = builds[1].name, reference_changes = referenceChanges,
+		optimization = objective and { anchors = objective.anchors, metric = objective.metric,
+			scenario_leaders = leaders, leader_changes_by_scenario = sensitive } }
 end
 
 local function reviewSkill(arguments)
@@ -656,6 +684,7 @@ local function reviewSkill(arguments)
 		quality_stats = effect.qualityStats, additional_quality_stats = effect.altQualityStats,
 		review_status = profile and "reviewed_profile_available" or "manual_review_required",
 		profile = profile,
+		anchor_interactions = mechanics.anchorInteractions(latestTreeVersion, "skill", effect.id),
 	}
 end
 
@@ -728,10 +757,75 @@ local function search(arguments)
 	return { tree_version = build.spec.treeVersion, results = results }
 end
 
+local function reviewAnchor(arguments)
+	checkFields(arguments, { kind = true, id = true, item_text = true }, "Anchor review")
+	local item, id, variantStatus
+	if arguments.kind == "item" then
+		check((arguments.id == nil) ~= (arguments.item_text == nil), "Supply exactly one item ID or item_text.")
+		if arguments.item_text ~= nil then
+			check(type(arguments.item_text) == "string" and arguments.item_text:match("%S"), "Supply PoB item text.")
+			loadBuild()
+			item = new("Item"):Item(arguments.item_text)
+			check(item.base, "Unrecognized item base.")
+			id = item.title or item.name
+			variantStatus = item.variantList and #item.variantList > 1
+				and not arguments.item_text:find("Selected Variant:", 1, true) and "unspecified" or "resolved"
+		else
+			local matches = { }
+			for _, entry in ipairs(search({ kind = "uniques", query = arguments.id, limit = 50 }).results) do
+				if entry.id:lower() == arguments.id:lower() then
+					t_insert(matches, entry)
+				end
+			end
+			check(#matches > 0, "Unknown unique item ID: " .. arguments.id)
+			id = matches[1].id
+			if #matches == 1 then
+				item = new("Item"):Item(matches[1].text)
+				variantStatus = item.variantList and #item.variantList > 1 and "unspecified" or "resolved"
+			else
+				variantStatus = "unspecified"
+			end
+		end
+	elseif arguments.kind == "passive" then
+		check(arguments.item_text == nil and integer(arguments.id, 1, 65535), "Supply a passive node ID.")
+		loadBuild()
+		id = arguments.id
+		check(build.spec.tree.nodes[id], "Unknown passive node ID: " .. id)
+	else
+		error("Anchor review kind must be item or passive.", 0)
+	end
+
+	local interactions = mechanics.anchorInteractions(build.spec.treeVersion, arguments.kind, id)
+	local status = #interactions > 0 and variantStatus ~= "unspecified" and "reviewed_profile_available" or "manual_review_required"
+	local result = { kind = arguments.kind, id = id, tree_version = build.spec.treeVersion,
+		review_status = status, variant_status = variantStatus, interactions = interactions }
+	if arguments.kind == "passive" then
+		local node = build.spec.tree.nodes[id]
+		result.name, result.stat_descriptions = node.dn, node.sd
+	elseif item then
+		result.name, result.base = item.name, item.baseName
+		result.modifiers = { }
+		result.granted_skills = { }
+		for _, line in ipairs(item.explicitModLines or { }) do
+			t_insert(result.modifiers, line.line)
+		end
+		for _, grant in ipairs(item.grantedSkills or { }) do
+			local skill = data.skills[grant.skillId]
+			t_insert(result.granted_skills, { skill_id = grant.skillId, level = grant.level, name = skill and skill.name })
+		end
+		for _, interaction in ipairs(interactions) do
+			if interaction.item_flag and not optimization.hasItemFlag(item, interaction.item_flag) then
+				result.review_status = "manual_review_required"
+			end
+		end
+	end
+	return result
+end
+
 return {
 	run = function(action, arguments)
 		local operation = ({ evaluate = evaluate, compare = compare, search = search,
-			review_skill = reviewSkill, compare_scenarios = compareScenarios })[action]
+			review_skill = reviewSkill, review_anchor = reviewAnchor, compare_scenarios = compareScenarios })[action]
 		check(operation, "Unknown Build Maker operation.")
 		return operation(arguments)
 	end,

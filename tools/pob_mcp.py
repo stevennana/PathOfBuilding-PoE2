@@ -19,6 +19,7 @@ BUILD_MAKER_ACTIONS = {
     "evaluate_build": "evaluate",
     "compare_builds": "compare",
     "review_build_skill": "review_skill",
+    "review_build_anchor": "review_anchor",
     "compare_build_scenarios": "compare_scenarios",
 }
 SKILL_SELECTION = {
@@ -67,6 +68,21 @@ CANDIDATE_CHANGES = dict(BUILD_SPEC, properties={
     for key in ("tree_version", "passives", "skills", "main_group", "equipment", "jewels", "selection")
 })
 CONFIG_INPUT = BUILD_SPEC["properties"]["config"]
+OPTIMIZATION = {
+    "type": "object", "required": ["anchors", "metric"], "additionalProperties": False,
+    "properties": {
+        "anchors": {"type": "array", "minItems": 1, "maxItems": 6, "items": {
+            "type": "object", "required": ["kind", "id"], "additionalProperties": False,
+            "properties": {
+                "kind": {"type": "string", "enum": ["item", "skill", "passive"]},
+                "id": {"type": ["string", "integer"]}, "slot": {"type": "string"},
+                "modifier": {"type": "string"},
+            },
+        }},
+        "metric": {"type": "string", "enum": ["AverageDamage", "CombinedDPS", "TotalDPS", "PhysicalMaximumHitTaken",
+                                           "EnergyShield", "NetManaRegen"]},
+    },
+}
 NAMED_BUILD = {
     "type": "object", "required": ["name"], "additionalProperties": False,
     "properties": {"name": {"type": "string"}, **BUILD_INPUT},
@@ -76,6 +92,7 @@ SCENARIO = {
     "properties": {
         "name": {"type": "string"},
         "destroyed_crystal_skill_id": {"type": "string", "description": "Measure crystal life from this active skill and assume one crystal was destroyed."},
+        "runtime_checks": {"type": "array", "items": {"type": "string"}},
         "config": dict(CONFIG_INPUT, required=["enemyIsBoss", "enemyLevel"]),
         "overrides": {"type": "object", "additionalProperties": {
             "type": "object", "additionalProperties": False,
@@ -133,11 +150,17 @@ TOOLS = {
         tool("review_build_skill", "Inspect an active skill before choosing a build. Includes relevant interactions, candidate ascendancies and validation checks where a reviewed profile exists.", {
             "gem_id": {"type": "string", "description": "Active gem ID returned by search_build_data."},
         }, ("gem_id",)),
+        tool("review_build_anchor", "Review a required item or passive and discover versioned skill interactions.", {
+            "kind": {"type": "string", "enum": ["item", "passive"]},
+            "id": {"type": ["string", "integer"]},
+            "item_text": {"type": "string", "description": "PoB item text, used instead of an item ID."},
+        }, ("kind",)),
         tool("compare_build_scenarios", "Evaluate complete builds, including different ascendancies, in shared named encounters. Returns configured PoB snapshots and records build-specific assumptions.", {
             "builds": {"type": "array", "minItems": 2, "maxItems": 6, "items": NAMED_BUILD},
             "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
             "selection": SKILL_SELECTION,
             "criteria": FEASIBILITY_CRITERIA,
+            "optimization": OPTIMIZATION,
         }, ("builds", "scenarios")),
     )
 }

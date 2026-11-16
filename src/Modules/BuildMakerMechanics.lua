@@ -85,11 +85,61 @@ local entangle = {
 	},
 }
 
-local profiles = { ["0_5"] = { TwisterPlayer = twister, EntanglePlayer = entangle, ThrashingVinesPlayer = entangle } }
+local hollow = {
+	id = "hollow_form",
+	candidate_ascendancies = { { class = "Monk", ascendancy = "Martial Artist", reason = "Grants Hollow Focus and Hollow Form." } },
+	candidates = {
+		{ id = "palm_and_illusion", components = { "Killing Palm", "Lingering Illusion" } },
+		{ id = "combo_power_charges", components = { "Shattering Palm", "Culmination II", "Ailith's Chimes", "Charge Profusion II" } },
+	},
+	interactions = {
+		{ id = "hollow_images", required_skills = { "MetaHollowFormPlayer" }, config = { "usePowerCharges", "overridePowerCharges" },
+			check = "Check the eligible linked attack's average hit separately from image count, attack overlap and charge consumption.",
+			sources = { "Data/Skills/other.lua" } },
+		{ id = "hollow_blindside", required_supports = { HollowFocusPlayer = "SupportBlindPlayerTwo",
+			WhirlingAssaultPlayer = "SupportBlindsidePlayer" }, config = { "conditionEnemyBlinded" },
+			check = "Compare the linked attack with blind off and on. Verify bell and blind uptime separately.",
+			sources = { "Data/Skills/other.lua", "Data/Skills/sup_dex.lua" } },
+	},
+}
+local profiles = { ["0_5"] = { TwisterPlayer = twister, EntanglePlayer = entangle, ThrashingVinesPlayer = entangle,
+	MetaHollowFormPlayer = hollow, HollowFocusPlayer = hollow } }
+local anchorInteractions = {
+	["0_5"] = {
+		{ id = "taming_twister_ground", item = "The Taming", item_flag = "WindSkillsHaveAllElementalGrounds",
+			skills = { "TwisterPlayer" },
+			requirements = { "The Taming variant that supplies Ignited, Shocked and Chilled Ground", "Twister in the active weapon set" },
+			output = "Three added elemental damage contributions to Twister.",
+			check = "Compare the ring with a neutral replacement while manual ground flags are off and Resonance is fixed.",
+			sources = { "Data/Uniques/ring.lua", "Modules/CalcOffence.lua" } },
+		{ id = "hollow_form_attack", passives = { 1739, 19370 }, skills = { "MetaHollowFormPlayer", "HollowFocusPlayer", "WhirlingAssaultPlayer" },
+			requirements = { "Allocated granting passive", "Eligible melee attack inside Hollow Form" },
+			output = "Hollow Form executes the linked attack through images. Hollow Focus supplies a separate bell hit.",
+			check = "Inspect the linked attack and bell independently. Treat image cadence and charge sustain as runtime checks.",
+			sources = { "Data/Skills/other.lua", "Data/Skills/act_int.lua" } },
+		{ id = "entangle_blindside", skills = { "EntanglePlayer", "ThrashingVinesPlayer" },
+			requirements = { "Thunderstorm", "Entangle with Accelerated Growth II", "Thrashing Vines with Blindside" },
+			output = "The overgrowth explosion supplies the blind needed by Blindside.",
+			check = "Compare Thrashing Vines at the same encounter with blind off and on.",
+			sources = { "Data/Skills/sup_int.lua", "Data/Skills/sup_dex.lua" } },
+	},
+}
 local mechanics = { }
 
 function mechanics.get(treeVersion, skillId)
 	return profiles[treeVersion] and profiles[treeVersion][skillId]
+end
+
+function mechanics.anchorInteractions(treeVersion, kind, id)
+	local results = { }
+	for _, interaction in ipairs(anchorInteractions[treeVersion] or { }) do
+		if (kind == "item" and interaction.item == id)
+			or (kind == "skill" and isValueInArray(interaction.skills, id))
+			or (kind == "passive" and isValueInArray(interaction.passives or { }, id)) then
+			table.insert(results, interaction)
+		end
+	end
+	return results
 end
 
 local function preservationStat(effect, useAltQuality)
@@ -276,7 +326,7 @@ local function verifyInteraction(interaction, activeSkills, input, evidence)
 	return { status = "runtime_required", configured = settings, pob_observations = observed, check = interaction.check }
 end
 
-function mechanics.observe(build)
+function mechanics.observe(build, sources)
 	local player = build.calcsTab.mainEnv.player
 	local version = build.spec.treeVersion
 	local selected = player.mainSkill
@@ -284,8 +334,8 @@ function mechanics.observe(build)
 	local activeSkills, activeProfiles = { }, { }
 	for _, skill in ipairs(player.activeSkillList) do
 		local effect = skill.activeEffect
-		if not effect.statSet.skillFlags.disable then
-			local id = effect.grantedEffect.id
+		local id = effect.grantedEffect.id
+		if not effect.statSet.skillFlags.disable and sources[id] and sources[id].status == "available" then
 			activeSkills[id] = activeSkills[id] or { }
 			table.insert(activeSkills[id], skill)
 			local profile = mechanics.get(version, id)
@@ -296,7 +346,7 @@ function mechanics.observe(build)
 	end
 	local reports = { }
 	for id, profile in pairs(activeProfiles) do
-		local evidence = observers[profile](build)
+		local evidence = observers[profile] and observers[profile](build) or { }
 		local interactions = { }
 		for _, interaction in ipairs(profile.interactions) do
 			interactions[interaction.id] = verifyInteraction(interaction, activeSkills, build.configTab.input, evidence)

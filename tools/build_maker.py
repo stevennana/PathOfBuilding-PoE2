@@ -118,7 +118,7 @@ def run_request(action, arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("search", "evaluate", "compare", "review_skill", "compare_scenarios"))
+    parser.add_argument("action", choices=("search", "evaluate", "compare", "review_skill", "review_anchor", "compare_scenarios"))
     parser.add_argument("request", type=Path, help="JSON file containing the operation arguments")
     args = parser.parse_args()
     try:

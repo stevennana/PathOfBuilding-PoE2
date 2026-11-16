@@ -106,6 +106,7 @@ class BuildMakerTest(unittest.TestCase):
                 **evaluation, "candidates": [{"name": "Unchanged", "changes": {}}],
             }}),
             ("tools/call", {"name": "review_build_skill", "arguments": {"gem_id": TWISTER}}),
+            ("tools/call", {"name": "review_build_anchor", "arguments": {"kind": "item", "id": "The Taming"}}),
             ("tools/call", {"name": "compare_build_scenarios", "arguments": {
                 "builds": [{"name": name, **evaluation} for name in ("First", "Second")],
                 "scenarios": [{"name": "Boss", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
@@ -119,11 +120,11 @@ class BuildMakerTest(unittest.TestCase):
         )
         listed, *replies = [json.loads(line)["result"] for line in process.stdout.splitlines()]
         self.assertEqual({"read_build", "read_character", "set_checkbox", "search_build_data",
-                          "evaluate_build", "compare_builds", "review_build_skill",
+                          "evaluate_build", "compare_builds", "review_build_skill", "review_build_anchor",
                           "compare_build_scenarios"}, {tool["name"] for tool in listed["tools"]})
         for reply in replies:
             self.assertFalse(reply.get("isError"), reply)
-        search, evaluation, comparison, review, scenarios = [
+        search, evaluation, comparison, review, item_review, scenarios = [
             json.loads(reply["content"][0]["text"]) for reply in replies
         ]
         self.assertEqual("Spark", search["results"][0]["name"])
@@ -131,6 +132,7 @@ class BuildMakerTest(unittest.TestCase):
         self.assertEqual("PathOfBuilding2", ElementTree.fromstring(decode_build(evaluation["share_code"])).tag)
         self.assertEqual(0, comparison["candidates"][0]["delta"]["CombinedDPS"])
         self.assertEqual("Twister", review["skill"])
+        self.assertEqual(item_review["interactions"][0], review["anchor_interactions"][0])
         rows = scenarios["scenarios"][0]["builds"]
         self.assertEqual(rows[0]["result"], rows[1]["result"])
 
@@ -161,6 +163,42 @@ class TwisterScenarioTest(unittest.TestCase):
         self.assertEqual("manual_review_required", fallback["review_status"])
         self.assertTrue(fallback["description"])
         self.assertNotIn("profile", fallback)
+
+    def test_item_anchor_filters_controls_and_exposes_uncertain_ranking(self):
+        spec = self.request["builds"][1]["spec"]
+        no_trinity = {**spec, "skills": [group for group in spec["skills"]
+                                      if group[0]["id"] != "Metadata/Items/Gems/SkillGemTrinity"]}
+        no_ring = {**spec, "equipment": {**spec["equipment"], "Ring 2": None}}
+        glass_cannon = {**spec, "equipment": {**spec["equipment"], "Body Armour": None, "Helmet": None,
+                                              "Weapon 1": spec["equipment"]["Weapon 1"] + "\n400% increased Physical Damage"}}
+        common = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82, "whirlwindStages": 3}
+        report = run_request("compare_scenarios", {
+            "builds": [{"name": name, "spec": build} for name, build in (
+                ("Trinity", spec), ("No Trinity", no_trinity), ("Control", no_ring), ("Glass cannon", glass_cannon),
+            )],
+            "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            "optimization": {"metric": "CombinedDPS", "anchors": [
+                {"kind": "item", "id": "The Taming", "modifier": "WindSkillsHaveAllElementalGrounds"},
+            ]},
+            "scenarios": [
+                {"name": "Opening", "config": {**common, "configResonanceCount": 0}},
+                {"name": "Resonance", "config": {**common, "configResonanceCount": 300},
+                 "runtime_checks": ["Measure Resonance uptime on the Pinnacle boss."]},
+            ],
+        })
+        opening, prepared = (scene["ranking"] for scene in report["scenarios"])
+        self.assertEqual("No Trinity", opening["ranked"][0]["name"])
+        self.assertEqual("Trinity", prepared["ranked"][0]["name"])
+        self.assertTrue(report["optimization"]["leader_changes_by_scenario"])
+        self.assertEqual("conditional", prepared["status"])
+        self.assertEqual({"Control": "anchor_unavailable", "Glass cannon": "feasibility_unmet"},
+                         {row["name"]: row["reason"] for row in prepared["excluded"]})
+        rows = report["scenarios"][1]["builds"]
+        self.assertGreater(rows[2]["result"]["stats"]["CombinedDPS"], 0)
+        self.assertGreater(rows[3]["result"]["stats"]["CombinedDPS"], rows[0]["result"]["stats"]["CombinedDPS"])
+        unavailable = run_request("review_anchor", {"kind": "item", "item_text":
+            "Rarity: UNIQUE\nThe Taming\nPrismatic Ring\n--------\n+10% to all Elemental Resistances"})
+        self.assertEqual("manual_review_required", unavailable["review_status"])
 
     def test_cross_ascendancy_comparison_and_evidence(self):
         self.assertEqual("configured_snapshot", self.report["calculation"])
@@ -378,6 +416,57 @@ class EntangleTest(unittest.TestCase):
         self.assertEqual("unmet", checks["Cold_resistance"]["status"])
         self.assertEqual("not_applicable", checks["mana_sustain"]["status"])
         self.assertEqual("met", checks["mana_pool"]["status"])
+
+
+class GrantedAnchorTest(unittest.TestCase):
+    def test_hollow_sources_and_eligible_linked_attack(self):
+        spec = {
+            "class": "Monk", "ascendancy": "Martial Artist", "level": 90,
+            "passives": [34081, 19370, 36643, 1739],
+            "equipment": {"Weapon 1": "Rarity: NORMAL\nLunar Quarterstaff"},
+            "skills": [[{"id": "Metadata/Items/Gems/SkillGemWhirlingAssault", "level": 1}]],
+        }
+        bare = run_request("evaluate", {"spec": spec})
+        self.assertEqual("missing_linked_attack", bare["skill_sources"]["MetaHollowFormPlayer"]["status"])
+        self.assertEqual(19370, bare["skill_sources"]["HollowFocusPlayer"]["passive_id"])
+        doc = ElementTree.fromstring(bare["xml"])
+        skills = doc.find("./Skills/SkillSet")
+        attack = skills.find("./Skill/Gem[@skillId='WhirlingAssaultPlayer']")
+        form = skills.find("./Skill[@source='Tree:1739']")
+        focus = skills.find("./Skill[@source='Tree:19370']")
+        form.append(copy.deepcopy(attack))
+        active = run_request("evaluate", {"base_xml": ElementTree.tostring(doc, encoding="unicode")})
+        self.assertEqual("WhirlingAssaultPlayer", active["skill_sources"]["MetaHollowFormPlayer"]["linked_attack"])
+        saved = run_request("evaluate", {"base_code": active["share_code"]})
+        self.assertEqual(active["skill_sources"], saved["skill_sources"])
+        payload = form.findall("Gem")[1]
+        payload.attrib.update(nameSpec="Fireball", skillId="FireballPlayer", gemId="Metadata/Items/Gems/SkillGemFireball")
+        ineligible = run_request("evaluate", {"base_xml": ElementTree.tostring(doc, encoding="unicode")})
+        self.assertEqual("ineligible_linked_attack", ineligible["skill_sources"]["MetaHollowFormPlayer"]["status"])
+        for group in (form, focus):
+            group.attrib.pop("source")
+        tree = doc.find("./Tree/Spec")
+        tree.set("nodes", ",".join(x for x in tree.get("nodes").split(",") if x not in ("1739", "19370")))
+        ghost = run_request("evaluate", {"base_xml": ElementTree.tostring(doc, encoding="unicode")})
+        self.assertEqual("unresolved_grant", ghost["skill_sources"]["HollowFocusPlayer"]["status"])
+        self.assertEqual("unresolved_grant", ghost["skill_sources"]["MetaHollowFormPlayer"]["status"])
+        passive = run_request("review_anchor", {"kind": "passive", "id": 1739})
+        self.assertIn("MetaHollowFormPlayer", passive["interactions"][0]["skills"])
+
+    def test_item_grant_disappears_with_its_source(self):
+        equipment = {"Weapon 1": "Rarity: RARE\nReap Anchor\nReaping Staff\n--------\nGrants Skill: Level 19 Reap"}
+        report = run_request("compare_scenarios", {
+            "builds": [{"name": "Equipped", "spec": {"level": 90, "equipment": equipment}},
+                       {"name": "Removed", "spec": {"level": 90}}],
+            "selection": {"skill_id": "ReapPlayer"},
+            "optimization": {"anchors": [{"kind": "skill", "id": "ReapPlayer"}], "metric": "EnergyShield"},
+            "scenarios": [{"name": "Boss", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
+        })
+        equipped, removed = report["scenarios"][0]["builds"]
+        self.assertEqual("available", equipped["result"]["skill_sources"]["ReapPlayer"]["status"])
+        self.assertEqual("Weapon 1", equipped["result"]["skill_sources"]["ReapPlayer"]["slot"])
+        self.assertIn("Missing enabled active skill", removed["error"])
+        self.assertIn({"name": "Removed", "reason": "evaluation_error"}, report["scenarios"][0]["ranking"]["excluded"])
 
 
 if __name__ == "__main__":

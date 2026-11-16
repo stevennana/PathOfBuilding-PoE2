@@ -6,6 +6,8 @@ Build Maker turns a build specification into a Path of Building 2 build. Codex c
 
 Shared infrastructure loads and exports builds in a separate PoB process, resolves game data and exposes search, evaluation and comparison through the local command and the Codex tool server. All review layers use this infrastructure.
 
+For requests that start from a required item, gem or passive, follow [the anchored build optimization design](#anchored-build-optimization). Both entry paths produce candidates for the same PoB comparison pipeline.
+
 ### Review layers
 
 | Layer | Responsibility | Output passed to the next layer |
@@ -55,6 +57,45 @@ The Hades reference export lists Hollow Focus and Hollow Form without allocating
 
 Implement and test the shared grant check first. Then add the Hollow skill profile and eligible linked-attack check. Use those checks to qualify references before running the same-build charge and damage experiments. Re-run affected L3 and L4 checks when a granted skill, linked attack or charge-source assumption changes.
 
+### Anchored build optimization
+
+An anchor is a required item, gem or passive, together with the effect the build is meant to exploit. Optimization searches builds that preserve the user's anchor and satisfy the user's objective and constraints. An anchor-free baseline may measure the value of the interaction. Only builds that retain the required anchor qualify as recommendations.
+
+| Layer | Item-first review | Gem- or passive-first review | Output and handoff |
+| --- | --- | --- | --- |
+| **L1 · Resolve the request** | Resolve the item, variant, selected modifier and required slot or weapon set. Prefer imported item text when rolls, corruption, runes or a variant affect the chosen modifier. | Resolve the skill or passive ID and tree version. Record a required ascendancy, actual grant source, damage component and linked attack when applicable. | Common scope containing stable IDs, game/tree version, required and flexible choices, objective, comparison metric, encounter, and stated gear or budget constraints. Missing information becomes an explicit assumption or an unresolved input if it could change candidate eligibility. |
+| **L2 · Discover and screen mechanics** | Start at the selected modifier. Identify its effect, prerequisites and output. Search for skills, support links and passives that consume or scale that output. For an item-granted skill, resolve the grant and follow the same skill eligibility checks. | Start at the skill or passive's damage, resource or trigger mechanism. Find items and support links that enable, scale or sustain it. For a skill granted by a passive, verify the actual allocation. | Candidate designs grouped by mechanism, with prerequisites, conflicts, evidence sources and a proposed experiment for each important effect. Keep plausible candidates with incomplete evidence as hypotheses. |
+| **L3 · Measure and rank** | Keep the item equipped in build candidates. Measure its contribution against an eligible neutral replacement or an enabled/disabled effect where the engine supports that control. If it grants the selected skill, compare legal builds with the item equipped and disclose that removing it also removes the skill. | Keep the main gem or passive and its usable configuration fixed. Isolate equipment, support and passive changes against the same baseline. Use complete build comparisons when a change requires a different tree or weapon set. | PoB measurements with units, effective conditions, item and skill sources, baseline deltas, feasibility checks and unresolved contributors. Pass finalists and outcome-sensitive hypotheses to L4. |
+| **L4 · Check the result in play** | Verify conditions that drive the item's value, such as charge supply, trigger cadence, activation range or uptime. | Verify hit overlap, linked-attack execution, effect uptime and full-rotation resource use where they affect the result. | Evidence tied to the candidate and condition tested. Return a failed prerequisite to L2, then rerun the affected L3 comparisons. Return a bad measurement or a scenario mismatch directly to L3. |
+
+#### Shared inputs and review process
+
+1. **L1 defines the objective.** Record a primary objective such as boss damage, clear or resource stability, then carry the user's guardrails into L3. The PoB comparison metric must match the component and unit, such as average hit for a selected attack or DPS for a modeled damage source. Record price constraints with their evidence when supplied. An unverified price or unavailable stat remains unknown.
+2. **L2 uses one mechanic description for both search directions.** Each versioned interaction records a stable effect ID, source or modifier, prerequisites and exclusions, affected skills or skill tags, the condition and output it changes, and a PoB test or evidence gap. Index it by both the source and affected skill or mechanic. Use the existing skill profiles, item data and `reference_changes` as inputs. Text and tag matches can suggest hypotheses. A candidate becomes eligible for measurement when the source and prerequisites are resolved. Add new reusable interactions to the versioned records and keep one-off gear choices in the candidate specification.
+3. **L3 spends the calculation budget on decisions that matter.** Reject impossible slots, weapon combinations, missing grants and ineligible links before evaluating DPS. Group variants with the same mechanic and test a representative from each group at opening and at its justified active condition. Refine gear and passive choices within viable groups. For two potentially interacting effects, use four controlled rows with each effect absent and present where the build remains legal. Record prerequisite-dependent pairs together when separate toggles are impossible. Use the current limits of `compare_build_scenarios` to batch comparisons, with the same baseline and conditions in each batch.
+4. **L3 ranks the measured objective after checking constraints.** Reuse `criteria` and per-check measurements for mana, resistances, reservation and warnings. Keep clear trade-offs visible when damage improves at a defence or sustain cost. Report unknown measurements and unresolved required conditions as provisional. When skills have different damage units or coverage, report those dimensions and rank only metrics that can be compared under the same conditions. Keep single-hit, assumed-active and measured rotation results distinct.
+5. **L4 verifies only evidence that could change a recommendation.** Prioritize an unknown effect if a plausible change in its uptime or contribution could reverse the ranking or violate a guardrail. Record the test window, condition, observed measurement and uncertainty. A confirmed activation rule can update L2. A verified uptime or cadence can update the scenario or rotation input in L3. Keep unmeasured effects out of confirmed sustained output.
+
+| Change | Owning layer | What to review again |
+| --- | --- | --- |
+| The user changes the required item variant, skill, passive, objective or game version | L1 | Resolve compatible interactions, then rerun affected candidate comparisons and runtime checks. |
+| A new reference reveals an enabling modifier, support interaction or passive | L2 | Update the applicable interaction and candidate group, then rerun dependent L3 and L4 checks. |
+| An affix roll changes, a PoB proxy is corrected or a scenario assumption changes | L3 | Recalculate affected measurements and revisit any recommendation or runtime check that relied on them. If the affix changes eligibility or how the mechanism works, reopen L1 or L2. |
+| Gameplay evidence changes an estimated runtime quantity | L4 | Update the affected L3 assumption and rerank. Reopen L2 when the evidence changes the mechanism's prerequisites. |
+
+Carry the anchor and version, candidate ID, mechanic IDs, scenario inputs, and evidence references through the handoffs. These links identify stale results when an upstream assumption changes. Start with explicit batched requests and saved fixtures. Add caching or broader search only after measuring repeated work.
+
+#### Example handoffs
+
+- **The Taming as the required item.** L1 resolves the variant with all three elemental-ground effects. L2 proposes Twister and records Trinity as a separate conditional scaling candidate. L3 isolates the ring with manual ground flags off and Resonance held fixed, then measures Resonance while keeping the ring equipped. L4 checks whether the build can maintain enough Resonance or other conditional effects for the recommendation.
+- **Hollow Form as the required skill.** L1 resolves its actual Martial Artist grant. L2 restricts the search to eligible socketed attacks and finds charge-generation alternatives. L3 holds the selected attack component and boss conditions constant when comparing charge candidates and their mana requirements. L4 measures charge availability and image cadence if those values could change the recommendation.
+
+#### Development order and pass conditions
+
+1. **Shared scope and discovery.** Reuse the planned granted-skill and linked-attack screening. Add an item review entry point alongside `review_build_skill`, backed by the same versioned interaction records. The Taming must surface Twister and its elemental-ground prerequisites. Starting from Twister must surface The Taming through the same interaction. An unresolved item variant or an unmodeled modifier must retain its uncertainty in the review.
+2. **Controlled comparison and ranking.** Reuse `compare_builds`, `compare_build_scenarios` and `criteria` for the initial implementation. Test The Taming equipped and replaced with manual ground flags off, keeping the selected Twister component and encounter constant. A skill-granting item gets a fixture in which removing the item invalidates the skill selection and only equipped variants qualify for ranking. Entangle and Hollow Form fixtures cover skill/passive discovery, and a higher-DPS candidate that fails a required mana or resistance target stays outside the recommended results.
+3. **Evidence and reruns.** Add a fixture where an unmeasured condition can change which candidate ranks first. The report must request the relevant L4 measurement and retain the L3 numbers as conditional. Change one interaction or scenario input and verify that dependent results are recalculated under the updated conditions. Keep Spark, Twister and Entangle regression coverage.
+
 ## Acceptance criteria
 
 | Area | Pass condition |
@@ -79,7 +120,7 @@ Implement and test the shared grant check first. Then add the Hollow skill profi
 | Hollow Form linked attack | Test imports with Whirling Assault, a support-only group and an ineligible active skill in the meta slot. Only the eligible attack qualifies for Form damage comparison. The report names the original main skill, valid Form attack and unmet prerequisite where applicable. |
 | Hollow damage and charges | Under a shared Pinnacle configuration, report the linked attack's average hit separately from the Focus shockwave. An isolated blind toggle shows the Blindside contribution when linked. Compare opening and charged states and record whether PoB models the extra images. A missing image or resource measurement leaves rotation damage and charge-sustain conclusions pending. |
 
-The first version covers ordinary gem groups, equipment slots, passive paths and PoB configuration. Market prices, an automatic optimizer and live editing of the open PoB window are future work.
+The current version covers ordinary gem groups, equipment slots, passive paths, PoB configuration, reviewed anchor discovery and ranking of supplied candidates. Market pricing, unrestricted automatic search and live editing of the open PoB window are future work.
 
 ## Run the sample
 
@@ -99,11 +140,28 @@ Restart Codex after updating the registered `pob2` server so it discovers the ne
 
 - `search_build_data` searches for `classes`, `passives`, `gems`, `bases`, `uniques` or `config`. Class results give passive starting IDs. Passive results include adjacent nodes and the tree version. Use returned gem IDs in the specification.
 - `review_build_skill` accepts an active `gem_id`. Call it before choosing the class. The result includes skill data, any reviewed interactions and the validation each interaction requires. `manual_review_required` means the caller should investigate interactions using game data and primary sources before selecting candidates.
+- `review_build_anchor` accepts `kind: "item"` with an exact unique ID or `item_text`, or `kind: "passive"` with a numeric node ID. The item path returns resolved modifiers, item-granted skills and existing interactions. Item and skill reviews use the same interaction IDs. Missing evidence for the selected variant or an unreviewed anchor calls for manual review.
 - `evaluate_build` accepts a `spec` for a new build, a `base_code` for an existing build, or both to apply changes to an existing build. The local command also accepts `base_xml` as a string in the JSON input. Results include the share code, main skill, active combat overrides, numeric stats and warnings emitted by PoB.
 - `compare_builds` accepts the same baseline and up to 12 candidates. Each candidate has a unique `name` and a `changes` object. Allowed changes cover equipment, skill groups, main group or passive nodes. The report contains the baseline share code and each candidate's calculated stats and deltas or its validation error. Evaluate the selected changes against that share code to export the candidate.
 - `compare_build_scenarios` accepts two to six named full builds and one to six named scenarios with at most 24 evaluations. A build uses the same `spec` or `base_code` as evaluation. Each scenario requires shared `enemyIsBoss` and `enemyLevel` in its `config`. Its optional `overrides` object maps build names to build-specific `config` and a `note` explaining the assumption.
 
 A scenario comparison may supply a shared `selection` with a granted `skill_id` and an optional `component` using the PoB stat set label. For Entangle, use `EntanglePlayer` with `Fissures` or `Vines`. A build spec may also supply this selection for a single evaluation. The report shows the original main skill and the evaluated component for each scenario row. Use the selected skill's `CombinedDPS` or `AverageDamage` as appropriate. `FullDPS` follows each build's saved Full DPS inclusions.
+
+To rank candidates, pass `optimization` alongside the scenario request. Damage metrics require a shared skill and component. The following fields rank supplied builds by Twister damage while preserving the required The Taming effect.
+
+```json
+{
+  "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+  "optimization": {
+    "anchors": [{"kind": "item", "id": "The Taming", "modifier": "WindSkillsHaveAllElementalGrounds"}],
+    "metric": "CombinedDPS"
+  }
+}
+```
+
+Item anchors may pin an equipped slot and a parsed modifier flag. Skill anchors use granted-effect IDs and passive anchors use node IDs. Each scenario retains control rows with their measurements and identifies ineligible ranking rows, including failed or unknown feasibility and missing grants. An optional `runtime_checks` list marks a scenario ranking conditional. The report identifies a change in the leader between configurations. Supply the scenario conditions and candidate builds explicitly. The current optimizer ranks those candidates.
+
+`skill_sources` shows the resolved source of enabled skills. A skill group with a missing tree or equipment grant stays visible as `unresolved_grant`. Hollow Form reports its eligible linked attack or `missing_linked_attack`. Use the linked attack's average hit as a component measurement. Image cadence, charge sustain and actual overlap require runtime evidence.
 
 The `class` and `ascendancy` fields use the English names from PoB. Provide `passives` when changing either field. The passive list replaces the active tree allocation and must include the path connecting each selected node to its start. `tree_version` checks the build's loaded tree version. Replacing an allocation uses ordinary shared nodes and clears weapon-set allocations, attribute overrides, mastery selections and secondary ascendancy on that tree.
 
