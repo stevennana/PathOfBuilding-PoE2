@@ -139,6 +139,30 @@ class BuildMakerTest(unittest.TestCase):
         self.assertEqual(rows[0]["result"], rows[1]["result"])
 
 
+class SparkRegenerationTest(unittest.TestCase):
+    def test_spark_regenerates_from_measured_mana_headroom(self):
+        request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
+        baseline = copy.deepcopy(request["baseline"])
+        report = run_request("optimize", request)
+        candidates = {row["id"]: row for row in report["candidates"]}
+        seed = candidates["baseline/archmage"]
+        selected = candidates[report["winner"]]
+        self.assertEqual(baseline, request["baseline"])
+        self.assertEqual({key: value for key, value in baseline.items() if key != "skills"},
+                         {key: value for key, value in report["winner_spec"].items() if key != "skills"})
+        self.assertTrue(selected["eligible"])
+        self.assertEqual((2, seed["id"]), (selected["round"], selected["parent"]))
+        self.assertGreater(selected["score"]["worst_ratio"], 1)
+        self.assertLess(seed["scenarios"][0]["mana_balance"], 20)
+        self.assertEqual(seed["scenarios"][0]["mana_balance"], selected["trigger_evidence"][0]["value"])
+        self.assertEqual(selected["scenarios"][0]["value"], report["reopened"][0]["value"])
+        self.assertEqual({"without_archmage", "without_resistance_inversion"},
+                         {row["id"] for row in report["controls"]})
+        efficient = next(row for row in report["candidates"] if row.get("recipe") == "damage_with_mana_headroom")
+        self.assertGreater(efficient["scenarios"][0]["mana_balance"], selected["scenarios"][0]["mana_balance"])
+        self.assertGreater(efficient["score"]["worst_ratio"], 1)
+
+
 class TwisterScenarioTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

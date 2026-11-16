@@ -150,7 +150,7 @@ TOOLS = {
                 "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
             }},
         }, ("candidates",)),
-        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Supports Twister and Entangle on tree 0_5. Uses shared scenarios and returns a verified share code and candidate history.", {
+        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Supports Twister, Entangle and Spark on tree 0_5. Uses shared scenarios and returns a verified share code and candidate history.", {
             "baseline": BUILD_SPEC,
             "selection": SKILL_SELECTION,
             "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},

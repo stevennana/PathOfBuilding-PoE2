@@ -7,6 +7,7 @@ def gem(name, level=1, quality=0):
 
 TWISTER = "TwisterPlayer"
 ENTANGLE = "EntanglePlayer"
+SPARK = "SparkPlayer"
 
 PROFILES = {
     ("0_5", TWISTER): {
@@ -76,6 +77,41 @@ PROFILES = {
                  "Measure fissure and vine overlap and target coverage with and without Concentrated Area.",
                  "Measure Thunderstorm wetting and overgrowth uptime and damage across the full plant rotation.",
                  "Measure the mana balance of the full rotation with ancillary skills included.",
+             )},
+        ),
+    },
+    ("0_5", SPARK): {
+        "active_gem": gem("Spark")["id"],
+        "metrics": {"Base": "CombinedDPS"},
+        "seeds": (
+            {"id": "archmage", "edits": (("add_group", (gem("Archmage", 20, 20),)),)},
+            {"id": "resistance_inversion", "edits": (
+                ("replace_support", "Spark", "LightningPenetrationSupport", gem("RakiatasFlowSupport")),
+            )},
+            {"id": "projectile_speed", "edits": (
+                ("replace_support", "Spark", "RapidCastingSupportTwo", gem("VilentasPropulsionSupport")),
+            )},
+        ),
+        "refinements": (
+            {"id": "damage_at_unchanged_cast_cost", "mana_balance_below": 20, "edits": (
+                ("replace_support", "Spark", "LightningPenetrationSupport", gem("RakiatasFlowSupport")),
+            )},
+            {"id": "damage_with_mana_headroom", "mana_balance_below": 20, "edits": (
+                ("replace_support", "Spark", "LightningPenetrationSupport", gem("RakiatasFlowSupport")),
+                ("replace_support", "Spark", "ConsideredCastingSupport", gem("EfficiencySupportTwo")),
+            )},
+        ),
+        "conditional_controls": (
+            {"id": "without_archmage", "edits": (("remove_group", "Archmage"),),
+             "runtime_checks": (
+                 "Measure full-rotation mana use and Spark casts lost to resource recovery.",
+                 "Measure repeat hits and projectile coverage against the same target.",
+             )},
+            {"id": "without_resistance_inversion", "edits": (
+                ("replace_support", "Spark", "RakiatasFlowSupport", gem("LightningPenetrationSupport")),
+            ),
+             "runtime_checks": (
+                 "Verify resistance inversion in encounters with different effective resistance.",
              )},
         ),
     },

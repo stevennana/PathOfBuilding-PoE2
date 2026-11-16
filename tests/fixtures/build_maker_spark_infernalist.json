@@ -1,0 +1,232 @@
+{
+  "baseline": {
+    "level": 100,
+    "class": "Witch",
+    "ascendancy": "Infernalist",
+    "tree_version": "0_5",
+    "passives": [
+      94,
+      116,
+      517,
+      630,
+      1631,
+      1826,
+      2071,
+      2254,
+      2732,
+      3041,
+      3215,
+      3242,
+      3472,
+      3823,
+      4850,
+      5501,
+      6686,
+      6715,
+      6744,
+      7405,
+      7793,
+      8569,
+      8616,
+      8854,
+      9485,
+      9642,
+      10156,
+      10398,
+      11580,
+      11604,
+      11672,
+      12925,
+      13419,
+      13769,
+      14001,
+      14658,
+      14725,
+      15829,
+      15975,
+      16790,
+      17044,
+      17548,
+      18348,
+      19125,
+      19482,
+      21336,
+      21380,
+      21560,
+      21746,
+      22290,
+      22314,
+      22821,
+      23764,
+      23907,
+      23915,
+      24120,
+      24135,
+      24647,
+      26598,
+      26682,
+      27176,
+      27875,
+      28950,
+      29408,
+      29502,
+      30834,
+      31888,
+      31950,
+      32404,
+      32545,
+      32701,
+      33254,
+      34233,
+      34300,
+      34419,
+      34769,
+      35503,
+      36302,
+      36479,
+      36564,
+      37543,
+      38420,
+      38856,
+      39037,
+      41372,
+      41529,
+      43691,
+      44405,
+      44871,
+      46146,
+      46644,
+      46819,
+      47177,
+      47307,
+      47555,
+      48030,
+      48198,
+      49220,
+      49357,
+      51184,
+      51618,
+      52053,
+      52115,
+      52241,
+      53697,
+      53975,
+      54176,
+      55104,
+      55463,
+      56045,
+      56216,
+      56360,
+      56893,
+      57710,
+      57967,
+      58115,
+      58329,
+      59636,
+      59795,
+      60685,
+      60878,
+      61027,
+      61196,
+      62436,
+      62984,
+      63469,
+      64643,
+      65393
+    ],
+    "equipment": {
+      "Weapon 1": "Rarity: RARE\nAldur Test Wand\nDueling Wand\n--------\n104% increased Spell Damage\n+4 to Level of all Lightning Spell Skills\n45% increased Lightning Damage\n25% increased Cast Speed\n73% increased Critical Hit Chance for Spells\n40% increased Mana Regeneration Rate",
+      "Weapon 2": "Rarity: RARE\nGraveglow\nTasalian Focus\n--------\nQuality: +20%\n--------\n+66 to maximum Energy Shield\n98% increased Energy Shield\n44% increased Spell Damage\n+2 to Level of all Spell Skills\n+48 to Intelligence\n24% increased Mana Regeneration Rate",
+      "Body Armour": "Rarity: RARE\nRoot Shroud\nFeathered Raiment\n--------\nQuality: +20%\n--------\n+110 to maximum Energy Shield\n105% increased Energy Shield\n+53 to Spirit\n+37% to Fire Resistance\n+40% to Cold Resistance\n+39% to Lightning Resistance",
+      "Helmet": "Rarity: RARE\nMire Crown\nAncestral Tiara\n--------\nQuality: +20%\n--------\n+67 to maximum Energy Shield\n100% increased Energy Shield\n+65 to maximum Life\n+26% to Fire Resistance\n+28% to Cold Resistance\n+32% to Lightning Resistance",
+      "Gloves": "Rarity: RARE\nGrasp of Loam\nSirenscale Gloves\n--------\nQuality: +20%\n--------\n+57 to maximum Energy Shield\n90% increased Energy Shield\n+75 to maximum Life\n+42 to Intelligence\n+33% to Cold Resistance\n+30% to Fire Resistance",
+      "Boots": "Rarity: RARE\nSilt Steps\nSekhema Sandals\n--------\nQuality: +20%\n--------\n+55 to maximum Energy Shield\n83% increased Energy Shield\n30% increased Movement Speed\n+33% to Lightning Resistance\n+31% to Chaos Resistance\n+28 to Strength",
+      "Belt": "Rarity: RARE\nGrave Bind\nHeavy Belt\n--------\n+112 to maximum Life\n+48 to maximum Mana\n+37 to Strength\n+34% to Chaos Resistance\n+29% to Fire Resistance",
+      "Amulet": "Rarity: RARE\nRoot Sigil\nLapis Amulet\n--------\n+3 to Level of all Spell Skills\n+95 to maximum Life\n+59 to maximum Mana\n+32 to Strength\n44% increased Mana Regeneration Rate\n+26% to Cold Resistance",
+      "Ring 1": "Rarity: RARE\nMire Circle\nPrismatic Ring\n--------\nImplicits: 1\n+10% to all Elemental Resistances\n--------\n+91 to maximum Life\n+55 to maximum Mana\n+37% to Lightning Resistance\n+45 to Intelligence\n35% increased Mana Regeneration Rate",
+      "Ring 2": "Rarity: RARE\nLoam Seal\nAmethyst Ring\n--------\nImplicits: 1\n+13% to Chaos Resistance\n--------\n+90 to maximum Life\n+46 to maximum Mana\n32% increased Mana Regeneration Rate\n+28% to Chaos Resistance\n+45 to Intelligence",
+      "Flask 1": "Rarity: NORMAL\nUltimate Life Flask",
+      "Flask 2": "Rarity: NORMAL\nUltimate Mana Flask"
+    },
+    "skills": [
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemSpark",
+          "level": 20,
+          "quality": 20
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemLightningMasterySupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemLightningPenetrationSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemRapidCastingSupportTwo",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemConsideredCastingSupport",
+          "level": 1,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemIncreasedCriticalDamageSupport",
+          "level": 1,
+          "quality": 0
+        }
+      ],
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemConvalescence",
+          "level": 16,
+          "quality": 0
+        },
+        {
+          "id": "Metadata/Items/Gems/SkillGemClaritySupportTwo",
+          "level": 1,
+          "quality": 0
+        }
+      ],
+      [
+        {
+          "id": "Metadata/Items/Gems/SkillGemArcticArmour",
+          "level": 15,
+          "quality": 0
+        }
+      ]
+    ],
+    "main_group": 1,
+    "config": {}
+  },
+  "selection": {
+    "skill_id": "SparkPlayer",
+    "component": "Base"
+  },
+  "criteria": {
+    "mana_mode": "single_cast"
+  },
+  "scenarios": [
+    {
+      "name": "Pinnacle Opening",
+      "config": {
+        "enemyIsBoss": "Pinnacle",
+        "enemyLevel": 82,
+        "enemyDistance": 30,
+        "conditionEnemyShocked": false,
+        "conditionEnemyChilled": false,
+        "conditionEnemyFrozen": false,
+        "conditionEnemyBlinded": false,
+        "conditionCritRecently": false,
+        "usePowerCharges": false,
+        "useFrenzyCharges": false,
+        "useEnduranceCharges": false
+      }
+    }
+  ]
+}

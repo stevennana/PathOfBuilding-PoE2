@@ -111,6 +111,21 @@ The Twister pilot replayed the existing Amazon, Pathfinder, and Ritualist drafts
 
 The archived draft reproduced 10,696.17 Fissures DPS. The second-generation build reached 14,185.83 DPS (+32.6%). Considered Casting alone left a configured repeated-cast deficit of 88.1 mana per second. PoB's deficit triggered a Concentrated Area alternative with a 13.89 mana-per-second surplus. The primary modeled radius fell from 8.0 m to 5.6 m. The reopened recommendation passed the separate repeated-cast check, and its Vines average hit increased from 1,702.46 to 2,035.96. The two damage components are reported independently.
 
+#### Infernalist Spark transfer check
+
+| Layer | Finding and acceptance condition |
+| --- | --- |
+| L1 | Replay Spark Base on the original 100-level Infernalist builds under the archived Pinnacle opening. Match skill, weapon context and eligibility criteria. The public build's Spirit, gem-slot and passive warnings hold the public A/B verdict. Use its unmodified original and single-change copies for mechanism diagnostics. Freeze the draft's equipment, tree, jewels, level and encounter during regeneration. |
+| L2 | Test mana-based damage via Archmage, resistance inversion via Rakiata's Flow and projectile speed via Vilenta's Propulsion as distinct candidates. Keep the public build's investment in gem levels, crit and mana visible in the report. Use a measured mana balance below 20 per second to try a damage combination and an efficiency alternative. Treat 20 as this profile's search trigger and retain the benchmark's original feasibility criteria. |
+| L3 | Require the reconstructed baseline to reproduce the original draft. Reuse the scenario ranker and require a second-generation candidate to improve Spark Base DPS, pass the original feasibility gate and reproduce its result after export. Run a separate repeated-cast check and report the measured mana balance of the highest-damage and efficiency candidates. |
+| L4 | Disable Archmage and revert resistance inversion separately on the winner to assess dependencies. Keep projectile speed, pierce, repeat hits, enemy resistance variation and full-rotation mana use as encounter evidence. Measure them before extending the Pinnacle result to clear speed or sustained damage in play. |
+
+The public snapshot measured 1,792,842 Spark DPS. Removing its Archmage group yielded 624,043 DPS, removing Rakiata's Flow yielded 649,658 DPS, and normalizing effective Spark level from 37 to 30 yielded 834,177 DPS. Removing both mechanics at effective level 30 still yielded 103,665 DPS. These are hypothetical diagnostic copies of the held reference. They leave the remaining item, tree and configuration differences unresolved.
+
+The archived Build Maker draft reproduced 6,443.63 DPS. The Archmage seed reached 9,780.60 DPS and reduced repeated-cast mana margin from 118.81 to 8.80 per second. This triggered two second-generation candidates. Archmage and Rakiata's Flow reached 18,547.01 DPS (+187.8%) with 8.80 mana per second to spare. The Efficiency II variant reached 16,199.97 DPS (+151.4%) with 132.33 mana per second to spare. The exported highest-damage candidate reproduced its DPS and passed the separate repeated-cast check.
+
+For a separate equipment-and-tree pass, declare the gear tier and passive-point budget first. Measure effective skill level, maximum mana and critical scaling one axis at a time before combining them. Require the combined variant to pass reservation and repeated-cast checks. Preserve the gem-only run as the control for attributing the additional gain.
+
 #### Example handoffs
 
 - **The Taming as the required item.** L1 resolves the variant with all three elemental-ground effects. L2 proposes Twister and records Trinity as a separate conditional scaling candidate. L3 isolates the ring with manual ground flags off and Resonance held fixed, then measures Resonance while keeping the ring equipped. L4 checks whether the build can maintain enough Resonance or other conditional effects for the recommendation.
