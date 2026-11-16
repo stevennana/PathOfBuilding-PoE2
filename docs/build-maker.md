@@ -139,6 +139,17 @@ For a separate equipment-and-tree pass, declare the gear tier and passive-point 
 
 ### A/B benchmarks against public builds
 
+#### Match the skill's execution and resource requirements
+
+| Layer | Shared check |
+| --- | --- |
+| L1 | Record how PoB executes the selected damage component. Direct, totem, trap, mine, minion and triggered flags come from the calculated skill. Different execution modes hold the A/B verdict while preserving the diagnostic values. |
+| L2 | Test mechanics with a compatible delivery method. Measure equipment, links or level changes separately when attributing a gap. For a delivery control, reserve the same socket on both sides before inserting the delivery gem. |
+| L3 | Surface the selected skill's Runic Ward pool and cost as a named feasibility check whenever PoB reports a positive Ward cost. Keep other PoB warnings visible. Report Ward separately from the mana checks and preserve the frozen encounter and resistance criteria. |
+| L4 | Verify placement or trigger cadence, actual hits, and sustained resource supply before making rotation claims. |
+
+Use an unrelated skill to verify that a direct-versus-totem match is held even when both builds meet their resource checks. Recheck the existing cohort after changing the comparison gate.
+
 Use the public leaderboard and character export controls to collect inputs. The benchmark runs locally on supplied inputs. A group is a recorded league and a combination of ascendancy, item and main-skill filters. Use one group per ascendancy for the first pass. An item or skill benchmark can define narrower groups.
 
 | Layer | Automated step | Review only when needed |

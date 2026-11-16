@@ -28,6 +28,16 @@ local function minimum(actual, target)
 	return { status = status, actual = actual, minimum = target }
 end
 
+local function resourcePool(available, cost)
+	if not cost or cost <= 0 then
+		return { status = "not_applicable" }
+	end
+	local result = minimum(available, cost)
+	result.available = available
+	result.cost = cost
+	return result
+end
+
 function feasibility.assess(stats, warnings, criteria, critRecently)
 	local informational = { }
 	for _, warning in ipairs(warnings) do
@@ -47,6 +57,7 @@ function feasibility.assess(stats, warnings, criteria, critRecently)
 	end
 	local checks = {
 		mana_pool = minimum(poolMargin, 0),
+		ward_pool = resourcePool(stats.Ward, stats.WardCost),
 		spirit = minimum(stats.SpiritUnreserved, 0),
 		pob_warnings = { status = blockingCount == 0 and "met" or "unmet", count = #warnings,
 			blocking_count = blockingCount },

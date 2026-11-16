@@ -23,6 +23,7 @@ local reportedStats = {
 	"LightningMaximumHitTaken", "ChaosMaximumHitTaken", "FireResist", "ColdResist",
 	"LightningResist", "ChaosResist", "Mana", "ManaUnreserved", "ManaCost",
 	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "Spirit",
+	"Ward", "WardCost", "WardPerSecondCost",
 	"SpiritUnreserved", "AverageDamage", "ProjectileCount", "FrenzyCharges", "FrenzyChargesMax",
 	"AreaOfEffectRadiusMetres", "AreaOfEffectRadiusSecondaryMetres",
 	"RemovableFrenzyCharges", "IceCrystalLife", "CritChance", "CritMultiplier", "LifeUnreserved",
@@ -483,6 +484,23 @@ local function validation(spec)
 	return warnings
 end
 
+local function executionModes(skill)
+	local modes = { }
+	local flags = skill.activeEffect.statSet.skillFlags
+	for _, mode in ipairs({ "totem", "trap", "mine", "minion" }) do
+		if flags[mode] then
+			t_insert(modes, mode)
+		end
+	end
+	if flags.triggered or skill.skillData.triggered then
+		t_insert(modes, "triggered")
+	end
+	if #modes == 0 then
+		t_insert(modes, "direct")
+	end
+	return modes
+end
+
 local function snapshot(specification, criteria, objective)
 	local warnings = validation(specification)
 	local values = build.calcsTab.mainOutput
@@ -512,6 +530,7 @@ local function snapshot(specification, criteria, objective)
 		main_skill = selected and selected.activeEffect.grantedEffect.name,
 		skill_selection = effect and { skill_id = effect.grantedEffect.id,
 			component = effect.statSet.statSet and effect.statSet.statSet.label, effective_level = effect.level,
+			execution_modes = executionModes(selected),
 			damage_display = selected.skillData.showAverage and "average_hit" or "dps" },
 		feasibility = feasibility.assess(stats, warnings, criteria, build.configTab.input.conditionCritRecently),
 		config = config,

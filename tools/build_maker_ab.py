@@ -106,7 +106,7 @@ def feasibility_diagnostics(evidence):
         return None
     checks, warnings = {}, {}
     for name in ("Fire_resistance", "Cold_resistance", "Lightning_resistance", "Chaos_resistance",
-                 "spirit", "mana_pool", "mana_sustain"):
+                 "spirit", "mana_pool", "mana_sustain", "ward_pool"):
         history = {phase: evidence[phase]["checks"][name] for phase in phases}
         problems = [phase for phase, check in history.items() if check["status"] in {"unmet", "unknown"}]
         if problems:
@@ -144,6 +144,8 @@ def summarize_side(row, metric):
         "feasibility_diagnostics": feasibility_diagnostics(row.get("feasibility_evidence", {})),
         "failed_checks": {key: check for key, check in feasibility["checks"].items()
                           if check["status"] in {"unmet", "unknown"}},
+        "resource_pools": {key: feasibility["checks"][key] for key in ("ward_pool",)
+                           if feasibility["checks"][key]["status"] != "not_applicable"},
         "mana_balance": feasibility.get("repeated_cast_mana_balance"),
         "physical_max_hit": result["stats"].get("PhysicalMaximumHitTaken"),
         "anchor_checks": result.get("anchor_checks", []),
@@ -233,6 +235,12 @@ def compare_pair(group, pair, run_request, threshold, read_export):
                                "warnings": result["warnings"],
                                "failed_checks": result["failed_checks"],
                                "anchors": [c for c in result["anchor_checks"] if c["source"]["status"] != "available"]})
+        a_modes = (a.get("selection") or {}).get("execution_modes")
+        b_modes = (b.get("selection") or {}).get("execution_modes")
+        if a_modes and b_modes and a_modes != b_modes:
+            excluded = True
+            review.append({"issue": "skill_execution_mismatch", "scenario": scene["name"],
+                           "execution_modes": {"A": a_modes, "B": b_modes}})
         summary = {"name": scene["name"], "unit": scene["ranking"]["unit"], "A": a, "B": b,
                    "status": "not_comparable" if excluded else scene["ranking"]["status"]}
         if scene["ranking"].get("runtime_checks"):
@@ -294,6 +302,7 @@ def screen_candidate(group, candidate, export, arguments, run_request, read_expo
         scenarios.append({
             "name": scene["name"], "reasons": reasons,
             "saved_main_skill": engine_row.get("original_main_skill"),
+            "execution_modes": (result.get("selection") or {}).get("execution_modes"),
             "failed_checks": result.get("failed_checks", {}),
             "warnings": result.get("warnings", []),
             **({"detail": result["error"]} if "error" in result else {}),

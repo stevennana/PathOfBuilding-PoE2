@@ -603,6 +603,48 @@ class ABBenchmarkTest(unittest.TestCase):
     def url(self, name):
         return f"https://poe.ninja/poe2/builds/{self.league}/character/BuildMakerFixture-0000/{name}"
 
+    def test_ab_keeps_totem_and_direct_deliveries_separate(self):
+        request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
+        spec = request["baseline"]
+        spec["skills"][0].pop()
+        built = run_request("evaluate", {"spec": spec})
+        document = ElementTree.fromstring(built["xml"])
+        group = document.find("./Skills/SkillSet/Skill")
+        group.set("mainActiveSkill", "2")
+        group.set("mainActiveSkillCalcs", "2")
+        group.insert(0, ElementTree.Element("Gem", {
+            "gemId": "Metadata/Items/Gems/SkillGemMetaSpellTotem", "skillId": "SummonMetaTotemSpellTotemPlayer",
+            "nameSpec": "Spell Totem", "enabled": "true", "enableGlobal1": "true", "enableGlobal2": "true",
+            "level": "1", "quality": "0", "count": "1",
+        }))
+        candidate = self.group("spark", [1])
+        candidate["filters"] = {"skill": "Spark"}
+        sample = run_request("sample_ab", {"seed": 42, "groups": [candidate]})
+        report = run_request("run_ab", {"sample": sample, "pairs": {"spark": {
+            "reference": {"url": self.url("Fixture-1"), "base_xml": ElementTree.tostring(document, encoding="unicode")},
+            "build": {"base_code": built["share_code"]}, "selection": request["selection"],
+            "criteria": request["criteria"], "scenarios": request["scenarios"],
+        }}})
+        row = report["pairs"][0]["scenarios"][0]
+        self.assertEqual(["totem"], row["A"]["selection"]["execution_modes"])
+        self.assertEqual(["direct"], row["B"]["selection"]["execution_modes"])
+        self.assertEqual("met", row["A"]["feasibility"])
+        self.assertEqual("met", row["B"]["feasibility"])
+        self.assertEqual("not_comparable", row["status"])
+        self.assertNotIn("leader", row)
+        self.assertIn("skill_execution_mismatch", {item["issue"] for item in report["review_queue"]})
+
+    def test_selected_ward_skill_reports_its_pool_and_cost(self):
+        spec = {"level": 90, "skills": [[{"id": "Metadata/Items/Gems/SkillGemGrimPillars", "level": 1}]]}
+        without_ward = run_request("evaluate", {"spec": spec})
+        equipped = {**spec, "equipment": {"Body Armour": "Rarity: NORMAL\nRuneforged Glorious Plate"}}
+        with_ward = run_request("evaluate", {"spec": equipped})
+        for output, status in ((without_ward, "unmet"), (with_ward, "met")):
+            check = output["feasibility"]["checks"]["ward_pool"]
+            self.assertEqual(status, check["status"])
+            self.assertEqual(output["stats"]["Ward"], check["available"])
+            self.assertEqual(output["stats"]["WardCost"], check["cost"])
+
     def test_sampling_is_reproducible_and_respects_rank_cutoff(self):
         groups = [self.group("twister", [24, 1, 3, 2]), self.group("empty", [24])]
         first = run_request("sample_ab", {"seed": 42, "top_n": 3, "groups": groups})
