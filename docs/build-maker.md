@@ -100,6 +100,17 @@ Run `python -B tools/build_maker.py optimize request.json` or call `optimize_bui
 
 The Twister pilot replayed the existing Amazon, Pathfinder, and Ritualist drafts. Five of six generated candidates per draft passed both frozen scenarios. The second-generation Barrage and physical-support candidate improved configured damage by 131.5% to 143.8% across the six comparisons. Removing Barrage from each winner left a measured improvement of 10.2% to 16.1%. The Frost Wall repair removed its Intelligence warning and remained below the baseline in both scenarios.
 
+#### Abyssal Lich Entangle transfer check
+
+| Layer | Acceptance condition |
+| --- | --- |
+| L1 | Replay the archived Abyssal Lich draft for Pinnacle opening. Preserve equipment, jewels, passive allocations, level and the saved main group. Select Entangle Fissures explicitly. Keep the archived single-cast criteria; use a separate repeated-cast comparison for sustain. |
+| L2 | Generate spell, area and critical support candidates from the Entangle profile. Keep Thunderstorm, Accelerated Growth II and Branching Fissures II. A second-generation candidate must trace its support change to a measured negative mana balance in its parent. |
+| L3 | Use the same generation, eligibility and ranking code as Twister. Require the regenerated winner to exceed the archived Fissures DPS, restore a non-negative configured mana balance and reproduce its output after reopening the export. Compare Entangle Vines in a separate average-hit measurement. |
+| L4 | Revert only Concentrated Area in the selected build and compare damage, area and mana. Leave the effect of radius on actual target coverage, Thunderstorm uptime, overlap and the full rotation's mana use for gameplay checks. |
+
+The archived draft reproduced 10,696.17 Fissures DPS. The second-generation build reached 14,185.83 DPS (+32.6%). Considered Casting alone left a configured repeated-cast deficit of 88.1 mana per second. PoB's deficit triggered a Concentrated Area alternative with a 13.89 mana-per-second surplus. The primary modeled radius fell from 8.0 m to 5.6 m. The reopened recommendation passed the separate repeated-cast check, and its Vines average hit increased from 1,702.46 to 2,035.96. The two damage components are reported independently.
+
 #### Example handoffs
 
 - **The Taming as the required item.** L1 resolves the variant with all three elemental-ground effects. L2 proposes Twister and records Trinity as a separate conditional scaling candidate. L3 isolates the ring with manual ground flags off and Resonance held fixed, then measures Resonance while keeping the ring equipped. L4 checks whether the build can maintain enough Resonance or other conditional effects for the recommendation.

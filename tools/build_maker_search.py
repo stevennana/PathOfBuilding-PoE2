@@ -42,6 +42,9 @@ def observations(rule, candidate):
     if "warning" in rule:
         return [{"scenario": row["name"], "warning": warning}
                 for row in rows for warning in row["warnings"] if rule["warning"] in warning]
+    if "mana_balance_below" in rule:
+        return [{"scenario": row["name"], "stat": "mana_balance", "value": row["mana_balance"]}
+                for row in rows if row["mana_balance"] is not None and row["mana_balance"] < rule["mana_balance_below"]]
     return []
 
 
@@ -55,7 +58,7 @@ def read_measurements(report, metric):
             stats = result.get("stats", {})
             selection = result.get("skill_selection") or {}
             reason = exclusions.get(name)
-            if not reason and selection.get("damage_display") == "average_hit":
+            if not reason and metric == "CombinedDPS" and selection.get("damage_display") == "average_hit":
                 reason = "combined_damage_is_average_hit"
             if not reason and stats.get(metric, 0) <= 0:
                 reason = "non_positive_damage"
@@ -103,10 +106,14 @@ def optimize(arguments, run_request):
     if not profile:
         raise ValueError("No candidate-generation profile for this tree version and skill.")
     main_group = baseline.get("main_group", 1)
-    if type(main_group) is not int or not 1 <= main_group <= len(skills) or skills[main_group - 1][0]["id"] != profile["main_gem"]:
-        raise ValueError("The baseline main skill group must start with the profile's active gem.")
+    if type(main_group) is not int or not 1 <= main_group <= len(skills):
+        raise ValueError("The baseline main group must point to a supplied skill group.")
+    if sum(group[0]["id"] == profile["active_gem"] for group in skills) != 1:
+        raise ValueError("The baseline must have one skill group for the profile's active gem.")
 
-    metric = "CombinedDPS"
+    metric = profile["metrics"].get(selection["component"])
+    if not metric:
+        raise ValueError("The selected component is not supported by this candidate-generation profile.")
     shared = {"selection": selection, "scenarios": scenarios, "optimization": {
         "metric": metric, "anchors": [{"kind": "skill", "id": selection["skill_id"]}],
     }}
@@ -179,13 +186,18 @@ def optimize(arguments, run_request):
     replay_builds = [{"name": "baseline", "spec": baseline}, {"name": "reopened", "base_code": export["share_code"]}]
     controls = []
     for rule in profile.get("conditional_controls", ()):
-        if observations(rule, winner):
-            groups = edit_skills(winner_spec["skills"], (("remove_group", rule["group"]),))
-            if groups is not None:
-                controls.append(rule)
-                selected_group = winner_spec["skills"][main_group - 1]
-                control_spec = {**winner_spec, "skills": groups, "main_group": groups.index(selected_group) + 1}
-                replay_builds.append({"name": rule["id"], "spec": control_spec})
+        if "stat_min" in rule and not observations(rule, winner):
+            continue
+        groups = edit_skills(winner_spec["skills"], rule["edits"])
+        if groups is not None:
+            controls.append(rule)
+            main_gem = winner_spec["skills"][main_group - 1][0]["id"]
+            control_group = next((index for index, group in enumerate(groups, 1) if group[0]["id"] == main_gem), None)
+            if control_group is None:
+                control_group = next(index for index, group in enumerate(groups, 1)
+                                     if group[0]["id"] == profile["active_gem"])
+            control_spec = {**winner_spec, "skills": groups, "main_group": control_group}
+            replay_builds.append({"name": rule["id"], "spec": control_spec})
     replay = compare(replay_builds)
     if not all(reopened["eligible"] and math.isclose(reopened["value"], original["value"], rel_tol=1e-9)
                for reopened, original in zip(replay["reopened"], winner["scenarios"])):

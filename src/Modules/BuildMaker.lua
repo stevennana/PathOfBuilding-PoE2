@@ -24,6 +24,7 @@ local reportedStats = {
 	"LightningResist", "ChaosResist", "Mana", "ManaUnreserved", "ManaCost",
 	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "Spirit",
 	"SpiritUnreserved", "AverageDamage", "ProjectileCount", "FrenzyCharges", "FrenzyChargesMax",
+	"AreaOfEffectRadiusMetres", "AreaOfEffectRadiusSecondaryMetres",
 	"RemovableFrenzyCharges", "IceCrystalLife", "CritChance", "CritMultiplier", "LifeUnreserved",
 	"IgniteDPS", "BleedDPS", "PoisonDPS", "BarrageRepeats", "BarrageDamageMultiplier", "VerglasExtraColdPercent",
 }

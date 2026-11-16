@@ -6,10 +6,12 @@ def gem(name, level=1, quality=0):
 
 
 TWISTER = "TwisterPlayer"
+ENTANGLE = "EntanglePlayer"
 
 PROFILES = {
     ("0_5", TWISTER): {
-        "main_gem": gem("Twister")["id"],
+        "active_gem": gem("Twister")["id"],
+        "metrics": {"Twister": "CombinedDPS"},
         "seeds": (
             {"id": "barrage_frenzy", "edits": (
                 ("add_group", (gem("Barrage", 18, 20), gem("PerpetualCharge"))),
@@ -35,11 +37,45 @@ PROFILES = {
             )},
         ),
         "conditional_controls": (
-            {"id": "without_barrage", "stat_min": ("BarrageRepeats", 1), "group": "Barrage",
+            {"id": "without_barrage", "stat_min": ("BarrageRepeats", 1),
+             "edits": (("remove_group", "Barrage"),),
              "runtime_checks": (
                  "Measure Barrage readiness and cooldown in the encounter.",
                  "Measure Frenzy generation, retention and charges consumed by Barrage.",
                  "Measure Twister hits on the same target after Whirlwind setup.",
+             )},
+        ),
+    },
+    ("0_5", ENTANGLE): {
+        "active_gem": gem("Entangle")["id"],
+        "metrics": {"Fissures": "CombinedDPS", "Vines": "AverageDamage"},
+        "seeds": (
+            {"id": "considered_casting", "edits": (
+                ("replace_support", "Entangle", "EfficiencySupportTwo", gem("ConsideredCastingSupport")),
+            )},
+            {"id": "concentrated_area", "edits": (
+                ("replace_support", "Entangle", "HeftSupport", gem("ConcentratedAreaSupport")),
+            )},
+            {"id": "critical_damage", "edits": (
+                ("replace_support", "Entangle", "HeftSupport", gem("IncreasedCriticalDamageSupport")),
+            )},
+        ),
+        "refinements": (
+            {"id": "reduce_mana_cost_with_area_scaling", "mana_balance_below": 0, "edits": (
+                ("replace_support", "Entangle", "HeftSupport", gem("ConcentratedAreaSupport")),
+            )},
+            {"id": "restore_efficiency_with_spell_scaling", "mana_balance_below": 0, "edits": (
+                ("replace_support", "Entangle", "HeftSupport", gem("EfficiencySupportTwo")),
+            )},
+        ),
+        "conditional_controls": (
+            {"id": "without_concentrated_area", "edits": (
+                ("replace_support", "Entangle", "ConcentratedAreaSupport", gem("HeftSupport")),
+            ),
+             "runtime_checks": (
+                 "Measure fissure and vine overlap and target coverage with and without Concentrated Area.",
+                 "Measure Thunderstorm wetting and overgrowth uptime and damage across the full plant rotation.",
+                 "Measure the mana balance of the full rotation with ancillary skills included.",
              )},
         ),
     },

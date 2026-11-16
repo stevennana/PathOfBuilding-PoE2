@@ -424,6 +424,51 @@ class EntangleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Ambiguous active skill"):
             run_request("evaluate", {"base_code": self.code, "spec": {"skills": [[gem], [gem]], "selection": selection}})
 
+    def test_entangle_regenerates_from_measured_mana_deficit(self):
+        baseline = copy.deepcopy(self.request["spec"])
+        request = {
+            "baseline": baseline,
+            "selection": {"skill_id": "EntanglePlayer", "component": "Fissures"},
+            "criteria": {"mana_mode": "repeated_cast"},
+            "scenarios": [{"name": "Opening", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
+        }
+        report = run_request("optimize", request)
+        candidates = {row["id"]: row for row in report["candidates"]}
+        winner = candidates[report["winner"]]
+        parent = candidates[winner["parent"]]
+        self.assertEqual("CombinedDPS", report["metric"])
+        self.assertEqual(2, winner["round"])
+        self.assertGreater(winner["score"]["worst_ratio"], 1)
+        self.assertFalse(parent["eligible"])
+        self.assertIn("mana_sustain", parent["scenarios"][0]["failed_checks"])
+        self.assertTrue(winner["eligible"])
+        self.assertLess(parent["scenarios"][0]["mana_balance"], 0)
+        self.assertGreaterEqual(winner["scenarios"][0]["mana_balance"], 0)
+        self.assertEqual([{"scenario": "Opening", "stat": "mana_balance",
+                           "value": parent["scenarios"][0]["mana_balance"]}], winner["trigger_evidence"])
+        self.assertEqual(winner["scenarios"][0]["value"], report["reopened"][0]["value"])
+        self.assertEqual(baseline["main_group"], report["winner_spec"]["main_group"])
+        self.assertEqual("conditional", report["status"])
+        control, = report["controls"]
+        self.assertEqual("without_concentrated_area", control["id"])
+        self.assertEqual(parent["scenarios"][0]["value"], control["scenarios"][0]["value"])
+        self.assertLess(winner["scenarios"][0]["stats"]["AreaOfEffectRadiusMetres"],
+                        control["scenarios"][0]["stats"]["AreaOfEffectRadiusMetres"])
+        self.assertEqual("Thunderstorm", run_request("evaluate", {"base_code": report["share_code"]})["main_skill"])
+
+    def test_entangle_vines_are_ranked_by_average_hit(self):
+        report = run_request("optimize", {
+            "baseline": self.request["spec"],
+            "selection": {"skill_id": "EntanglePlayer", "component": "Vines"},
+            "criteria": {"mana_mode": "single_cast"},
+            "scenarios": [{"name": "Opening", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
+            "rounds": 1,
+        })
+        self.assertEqual("AverageDamage", report["metric"])
+        for candidate in report["candidates"]:
+            for row in candidate["scenarios"]:
+                self.assertEqual(row["stats"]["AverageDamage"], row["value"])
+
     def test_scenarios_reset_saved_combat_conditions(self):
         shock = {"conditionEnemyShocked": True, "conditionShockEffect": 20}
         quest = "questAct 4Halls Of The DeadNgamahu's Test"
