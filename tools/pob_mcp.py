@@ -18,9 +18,12 @@ BUILD_MAKER_ACTIONS = {
     "search_build_data": "search",
     "evaluate_build": "evaluate",
     "compare_builds": "compare",
+    "optimize_build": "optimize",
     "review_build_skill": "review_skill",
     "review_build_anchor": "review_anchor",
     "compare_build_scenarios": "compare_scenarios",
+    "sample_build_ab": "sample_ab",
+    "run_build_ab": "run_ab",
 }
 SKILL_SELECTION = {
     "type": "object", "additionalProperties": False, "required": ["skill_id"],
@@ -147,6 +150,13 @@ TOOLS = {
                 "properties": {"name": {"type": "string"}, "changes": CANDIDATE_CHANGES},
             }},
         }, ("candidates",)),
+        tool("optimize_build", "Generate and refine PoB candidates from a complete baseline. Currently supports Twister on tree 0_5. Uses shared scenarios and returns a verified share code and candidate history.", {
+            "baseline": BUILD_SPEC,
+            "selection": SKILL_SELECTION,
+            "scenarios": {"type": "array", "minItems": 1, "maxItems": 6, "items": SCENARIO},
+            "criteria": FEASIBILITY_CRITERIA,
+            "rounds": {"type": "integer", "minimum": 1, "maximum": 3},
+        }, ("baseline", "selection", "scenarios")),
         tool("review_build_skill", "Inspect an active skill before choosing a build. Includes relevant interactions, candidate ascendancies and validation checks where a reviewed profile exists.", {
             "gem_id": {"type": "string", "description": "Active gem ID returned by search_build_data."},
         }, ("gem_id",)),
@@ -162,6 +172,41 @@ TOOLS = {
             "criteria": FEASIBILITY_CRITERIA,
             "optimization": OPTIMIZATION,
         }, ("builds", "scenarios")),
+        tool("sample_build_ab", "Draw one reference per supplied public candidate group from its top ranks. Produces a reproducible sample plan.", {
+            "seed": {"type": ["integer", "string"]},
+            "top_n": {"type": "integer", "minimum": 1},
+            "groups": {"type": "array", "minItems": 1, "items": {
+                "type": "object", "required": ["id", "league", "filters", "order", "candidates"],
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"}, "league": {"type": "string"}, "order": {"type": "string"},
+                    "filters": {"type": "object", "additionalProperties": False,
+                                "properties": {key: {"type": "string"} for key in ("ascendancy", "item", "skill")}},
+                    "candidates": {"type": "array", "items": {
+                        "type": "object", "required": ["rank", "url"], "additionalProperties": False,
+                        "properties": {"rank": {"type": "integer", "minimum": 1}, "url": {"type": "string"},
+                                       "name": {"type": "string"}},
+                    }},
+                },
+            }},
+        }, ("seed", "groups")),
+        tool("run_build_ab", "Compare a saved sample plan with supplied PoB exports and Build Maker candidates. Returns compact results and a review queue.", {
+            "sample": {"type": "object", "description": "Unchanged output of sample_build_ab."},
+            "pairs": {"type": "object", "additionalProperties": {
+                "type": "object", "required": ["reference", "build", "selection"], "additionalProperties": False,
+                "properties": {
+                    "reference": {"type": "object", "required": ["url", "base_code"], "additionalProperties": False,
+                                  "properties": {"url": {"type": "string"}, "base_code": {"type": "string"}}},
+                    "build": {"type": "object", "additionalProperties": False, "properties": BUILD_INPUT},
+                    "selection": SKILL_SELECTION,
+                    "criteria": FEASIBILITY_CRITERIA,
+                    "optimization": dict(OPTIMIZATION, required=[]),
+                    "scenarios": {"type": "array", "items": SCENARIO},
+                },
+            }},
+            "review_threshold_percent": {"type": "number", "exclusiveMinimum": 0},
+            "include_details": {"type": "boolean"},
+        }, ("sample", "pairs")),
     )
 }
 

@@ -79,9 +79,24 @@ def build_input(arguments):
 
 
 def run_request(action, arguments):
+    if action == "optimize":
+        from build_maker_search import optimize
+        return optimize(arguments, run_request)
+    if action == "sample_ab":
+        from build_maker_ab import sample
+        return sample(arguments)
+    if action == "run_ab":
+        from build_maker_ab import run
+        return run(arguments, run_request)
+    if action == "screen_ab":
+        from build_maker_ab import screen
+        return screen(arguments, run_request)
     arguments = build_input(arguments)
-    if action == "compare_scenarios" and isinstance(arguments.get("builds"), list):
-        if not 2 <= len(arguments["builds"]) <= 6:
+    if action in {"compare_scenarios", "screen_scenarios"} and isinstance(arguments.get("builds"), list):
+        length = len(arguments["builds"])
+        if action == "screen_scenarios" and length != 1:
+            raise ValueError("Supply one reference build for screening.")
+        if action == "compare_scenarios" and not 2 <= length <= 6:
             raise ValueError("Supply between two and six full builds.")
         arguments["builds"] = [build_input(entry) for entry in arguments["builds"]]
     request = json.dumps({"action": action, "arguments": arguments}, allow_nan=False)
@@ -118,11 +133,23 @@ def run_request(action, arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("search", "evaluate", "compare", "review_skill", "review_anchor", "compare_scenarios"))
+    parser.add_argument("action", choices=("search", "evaluate", "compare", "optimize", "review_skill", "review_anchor",
+                                           "compare_scenarios", "sample_ab", "screen_ab", "run_ab"))
     parser.add_argument("request", type=Path, help="JSON file containing the operation arguments")
     args = parser.parse_args()
     try:
-        print(json.dumps(run_request(args.action, json.loads(args.request.read_text(encoding="utf-8-sig")))))
+        request = json.loads(args.request.read_text(encoding="utf-8-sig"))
+        if args.action in {"run_ab", "screen_ab"}:
+            from build_maker_ab import run, screen
+
+            def read_export(name):
+                return (args.request.parent / name).read_text(encoding="utf-8-sig").strip()
+
+            operation = screen if args.action == "screen_ab" else run
+            result = operation(request, run_request, read_export)
+        else:
+            result = run_request(args.action, request)
+        print(json.dumps(result))
     except (RuntimeError, ValueError, OSError) as exc:
         parser.exit(1, f"Build Maker: {exc}\n")
 

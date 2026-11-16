@@ -29,6 +29,14 @@ local function minimum(actual, target)
 end
 
 function feasibility.assess(stats, warnings, criteria, critRecently)
+	local informational = { }
+	for _, warning in ipairs(warnings) do
+		-- PoB reports unused points for the smaller set after checking both caps.
+		if warning:match("^You have %d+ Weapon set [12] passives available$") then
+			table.insert(informational, warning)
+		end
+	end
+	local blockingCount = #warnings - #informational
 	local balance
 	if stats.ManaRegenRecovery ~= nil and stats.ManaPerSecondCost ~= nil then
 		balance = stats.ManaRegenRecovery - stats.ManaPerSecondCost
@@ -40,7 +48,8 @@ function feasibility.assess(stats, warnings, criteria, critRecently)
 	local checks = {
 		mana_pool = minimum(poolMargin, 0),
 		spirit = minimum(stats.SpiritUnreserved, 0),
-		pob_warnings = { status = #warnings == 0 and "met" or "unmet", count = #warnings },
+		pob_warnings = { status = blockingCount == 0 and "met" or "unmet", count = #warnings,
+			blocking_count = blockingCount },
 	}
 	if criteria.mana_mode == "repeated_cast" then
 		checks.mana_sustain = minimum(balance, 0)
@@ -71,6 +80,7 @@ function feasibility.assess(stats, warnings, criteria, critRecently)
 	return {
 		criteria = criteria,
 		checks = checks,
+		informational_warnings = informational,
 		status = status,
 		passes_snapshot_checks = status == "met",
 		resistances_below_75 = below,

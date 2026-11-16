@@ -160,11 +160,88 @@ local function findActiveSkill(skillId)
 	return picked, pickedGroup, pickedIndex
 end
 
-local function selectSkill(selection)
+local function skillComponents(effect)
+	local labels = { }
+	for _, statSet in ipairs(effect and effect.statSets or { }) do
+		if statSet.label then
+			t_insert(labels, statSet.label)
+		end
+	end
+	return labels
+end
+
+local function weaponSetCandidates(env, skillId)
+	local candidates, groupIndices = { }, { }
+	for _, skill in ipairs(env.weaponSetValidationSkillList or env.player.activeSkillList) do
+		local group = skill.socketGroup
+		if group then
+			local index = (groupIndices[group] or 0) + 1
+			groupIndices[group] = index
+			local effect = skill.activeEffect
+			local assigned = env.weaponSet == 1 and group.set1 ~= false
+				or env.weaponSet == 2 and group.set2 ~= false
+			if group.enabled and assigned and effect.grantedEffect.id == skillId
+				and not effect.statSet.skillFlags.disable then
+				t_insert(candidates, { effect = effect, group = group, index = index })
+			end
+		end
+	end
+	return candidates
+end
+
+local function resolveSkill(skillId)
+	local env = build.calcsTab.mainEnv
+	local groups = build.skillsTab.socketGroupList
+	local originalSet, originalGroup = env.weaponSet, groups[env.mainSocketGroup]
+	local candidates = weaponSetCandidates(env, skillId)
+	local rule, weaponSet = "unique_in_original_weapon_set", originalSet
+	if #candidates == 0 then
+		weaponSet = 3 - originalSet
+		local alternate = env.weaponSetEnvs and env.weaponSetEnvs[weaponSet]
+		if not alternate then
+			alternate = build.calcsTab.calcs.initEnv(build, "CALCULATOR", { weaponSet = weaponSet,
+				mainSocketGroup = env.mainSocketGroup, skipWeaponSetContexts = true })
+		end
+		candidates = weaponSetCandidates(alternate, skillId)
+		rule = "alternate_weapon_set"
+	end
+	local selected
+	for _, candidate in ipairs(candidates) do
+		if candidate.group == originalGroup and candidate.index == (originalGroup.mainActiveSkill or 1) then
+			selected = candidate
+			rule = "saved_main_skill"
+			break
+		end
+	end
+	if not selected then
+		local inMainGroup = { }
+		for _, candidate in ipairs(candidates) do
+			if candidate.group == originalGroup then
+				t_insert(inMainGroup, candidate)
+			end
+		end
+		if #inMainGroup > 0 then
+			candidates = inMainGroup
+			rule = "saved_main_group"
+		end
+		check(#candidates <= 1, "Ambiguous active skill: " .. skillId .. " on weapon set " .. weaponSet)
+		selected = candidates[1]
+	end
+	if selected then
+		local groupIndex = isValueInArray(groups, selected.group)
+		return selected.effect, groupIndex, selected.index, {
+			rule = rule, original_weapon_set = originalSet, evaluated_weapon_set = weaponSet,
+			socket_group = groupIndex, active_skill_index = selected.index,
+		}
+	end
+end
+
+local function selectSkill(selection, autoResolve)
 	checkFields(selection, { skill_id = true, component = true }, "Skill selection")
 	check(type(selection.skill_id) == "string", "Skill selection requires a skill_id.")
 	check(selection.component == nil or type(selection.component) == "string", "Skill component must be a stat set label.")
-	local picked, pickedGroup, pickedIndex = findActiveSkill(selection.skill_id)
+	local resolver = autoResolve and resolveSkill or findActiveSkill
+	local picked, pickedGroup, pickedIndex, resolution = resolver(selection.skill_id)
 	check(picked, "Missing enabled active skill: " .. selection.skill_id)
 	if selection.component then
 		local statSetIndex
@@ -174,7 +251,8 @@ local function selectSkill(selection)
 				statSetIndex = index
 			end
 		end
-		check(statSetIndex and picked.srcInstance, "Unknown skill component: " .. selection.component)
+		check(statSetIndex and picked.srcInstance, "Unknown skill component: " .. selection.component
+			.. ". Available components: " .. table.concat(skillComponents(picked.grantedEffect), ", "))
 		local gem = picked.srcInstance
 		gem.statSet = gem.statSet or { }
 		gem.statSetCalcs = gem.statSetCalcs or { }
@@ -185,12 +263,22 @@ local function selectSkill(selection)
 	group.mainActiveSkill = pickedIndex
 	group.mainActiveSkillCalcs = pickedIndex
 	build.mainSocketGroup = pickedGroup
+	if resolution and build.skillsTab:GetSocketGroupWeaponSet(group) ~= resolution.evaluated_weapon_set then
+		build.itemsTab.activeItemSet.useSecondWeaponSet = resolution.evaluated_weapon_set == 2
+	end
 	build.buildFlag = true
 	runCallback("OnFrame")
-	local actual = build.calcsTab.mainEnv.player.mainSkill.activeEffect
+	local env = build.calcsTab.mainEnv
+	local actual = env.player.mainSkill.activeEffect
 	check(actual.grantedEffect.id == selection.skill_id
 		and (not selection.component or actual.statSet.statSet.label == selection.component),
 		"PoB could not select the requested skill component.")
+	if resolution then
+		check(env.weaponSet == resolution.evaluated_weapon_set and env.player.mainSkill.socketGroup == group
+			and actual.srcInstance == picked.srcInstance and not actual.statSet.skillFlags.disable,
+			"PoB could not activate the selected skill source on weapon set " .. resolution.evaluated_weapon_set .. ".")
+	end
+	return resolution
 end
 
 local function applySkills(groups, mainGroup)
@@ -422,7 +510,8 @@ local function snapshot(specification, criteria, objective)
 		tree_version = build.spec.treeVersion, passive_points = points, ascendancy_points = ascendancyPoints,
 		main_skill = selected and selected.activeEffect.grantedEffect.name,
 		skill_selection = effect and { skill_id = effect.grantedEffect.id,
-			component = effect.statSet.statSet and effect.statSet.statSet.label, effective_level = effect.level },
+			component = effect.statSet.statSet and effect.statSet.statSet.label, effective_level = effect.level,
+			damage_display = selected.skillData.showAverage and "average_hit" or "dps" },
 		feasibility = feasibility.assess(stats, warnings, criteria, build.configTab.input.conditionCritRecently),
 		config = config,
 		enemy_level = env.enemyLevel,
@@ -483,6 +572,7 @@ end
 
 local function isEncounterOption(key)
 	return key:match("^enemy") or key == "presetBossSkills" or key == "conditionEnemyRareOrUnique"
+		or key == "resistancePenalty"
 end
 
 local function resetCombatConfig()
@@ -524,19 +614,45 @@ local function registerName(entry, names, label)
 	names[name] = true
 end
 
-local function compareScenarios(arguments)
-	checkFields(arguments, { builds = true, scenarios = true, selection = true, criteria = true, optimization = true }, "Scenario comparison")
+local function feasibilityEvidence(criteria, result)
+	local warnings = result and result.warnings or copyTable(build.controls.warnings.lines)
+	local assessed = result and result.feasibility or feasibility.assess(build.calcsTab.mainOutput, warnings, criteria,
+		build.configTab.input.conditionCritRecently)
+	return {
+		checks = assessed.checks, warnings = warnings, informational_warnings = assessed.informational_warnings,
+		weapon_set = build.calcsTab.mainEnv.weaponSet,
+		resistance_penalty = build.configTab.input.resistancePenalty or -60,
+	}
+end
+
+local function compareScenarios(arguments, screenOnly)
+	checkFields(arguments, { builds = true, scenarios = true, selection = true, criteria = true, optimization = true,
+		resolve_selection = true, audit_feasibility = true }, "Scenario comparison")
+	check(arguments.resolve_selection == nil or type(arguments.resolve_selection) == "boolean", "resolve_selection must be a boolean.")
+	check(arguments.audit_feasibility == nil or type(arguments.audit_feasibility) == "boolean", "audit_feasibility must be a boolean.")
 	local criteria = feasibility.criteria(arguments.criteria, checkFields, check)
 	local objective = arguments.optimization
+	local selection = arguments.selection
 	if objective ~= nil then
 		optimization.validate(objective, checkFields, check, isArray)
 		if objective.metric == "AverageDamage" or objective.metric == "CombinedDPS" or objective.metric == "TotalDPS" then
-			check(isObject(arguments.selection) and type(arguments.selection.component) == "string",
-				"Damage optimization requires a shared skill selection and component.")
+			checkFields(selection, { skill_id = true, component = true }, "Damage optimization skill selection")
+			check(type(selection.skill_id) == "string" and data.skills[selection.skill_id],
+				"Damage optimization requires a known granted skill ID.")
+			if selection.component == nil then
+				local components = skillComponents(data.skills[selection.skill_id])
+				check(#components == 1, "Damage optimization requires an explicit component for this skill. Available components: "
+					.. table.concat(components, ", "))
+				selection = { skill_id = selection.skill_id, component = components[1] }
+			end
 		end
 	end
 	local builds, scenarios = arguments.builds, arguments.scenarios
-	check(isArray(builds) and #builds >= 2 and #builds <= 6, "Supply between two and six full builds.")
+	if screenOnly then
+		check(isArray(builds) and #builds == 1, "Supply one reference build for screening.")
+	else
+		check(isArray(builds) and #builds >= 2 and #builds <= 6, "Supply between two and six full builds.")
+	end
 	check(isArray(scenarios) and #scenarios >= 1 and #scenarios <= 6 and #scenarios * #builds <= 24,
 		"Supply one to six scenarios and at most 24 total evaluations.")
 	local buildNames, scenarioNames = { }, { }
@@ -588,15 +704,16 @@ local function compareScenarios(arguments)
 
 	local prepared, treeVersion = { }, nil
 	for index, entry in ipairs(builds) do
-		local ok, result, components = pcall(function()
-			local evaluation = evaluate({ base_xml = entry.base_xml, spec = entry.spec })
-			return evaluation, mechanics.referenceComponents(build)
+		local ok, result, components, evidence = pcall(function()
+			local evaluation = evaluate({ base_xml = entry.base_xml, spec = entry.spec, criteria = arguments.criteria })
+			return evaluation, mechanics.referenceComponents(build),
+				arguments.audit_feasibility and feasibilityEvidence(criteria, evaluation)
 		end)
 		if ok then
 			check(not treeVersion or treeVersion == result.tree_version, "Use the same passive tree version for all builds.")
 			treeVersion = result.tree_version
 			prepared[index] = { xml = result.xml, original_skill = result.main_skill,
-				original_selection = result.skill_selection, components = components }
+				original_selection = result.skill_selection, components = components, evidence = evidence }
 		else
 			prepared[index] = { error = tostring(result) }
 		end
@@ -627,18 +744,30 @@ local function compareScenarios(arguments)
 			if preparedBuild.error then
 				row.error = preparedBuild.error
 			else
-				local ok, result, effective, crystal = pcall(function()
+				local ok, result, effective, crystal, resolution = pcall(function()
 					loadBuild(preparedBuild.xml)
+					if arguments.audit_feasibility then
+						row.feasibility_evidence = { saved = preparedBuild.evidence, reloaded = feasibilityEvidence(criteria) }
+					end
 					resetCombatConfig()
-					applySpec({ config = config, selection = arguments.selection })
+					applySpec({ config = config })
+					if row.feasibility_evidence then
+						row.feasibility_evidence.scenario = feasibilityEvidence(criteria)
+					end
+					local resolved = selection and selectSkill(selection, arguments.resolve_selection)
 					local destroyed = scenario.destroyed_crystal_skill_id
 						and evaluateDestroyedCrystal(scenario.destroyed_crystal_skill_id)
-					return snapshot({ }, criteria, objective), effectiveCombatConfig(config), destroyed
+					local evaluated = snapshot({ }, criteria, objective)
+					if row.feasibility_evidence then
+						row.feasibility_evidence.evaluated = feasibilityEvidence(criteria, evaluated)
+					end
+					return evaluated, effectiveCombatConfig(config), destroyed, resolved
 				end)
 				if ok then
 					row.result = result
 					row.effective_combat_config = effective
 					row.destroyed_ice_crystal = crystal
+					row.selection_resolution = resolution
 				else
 					row.error = tostring(result)
 				end
@@ -679,7 +808,8 @@ local function reviewSkill(arguments)
 	table.sort(weapons)
 	local profile = mechanics.get(latestTreeVersion, effect.id)
 	return {
-		gem_id = arguments.gem_id, skill = effect.name, description = effect.description,
+		gem_id = arguments.gem_id, skill = effect.name, skill_id = effect.id,
+		description = effect.description, components = skillComponents(effect),
 		tree_version = latestTreeVersion, skill_types = types, weapon_types = weapons,
 		quality_stats = effect.qualityStats, additional_quality_stats = effect.altQualityStats,
 		review_status = profile and "reviewed_profile_available" or "manual_review_required",
@@ -825,7 +955,8 @@ end
 return {
 	run = function(action, arguments)
 		local operation = ({ evaluate = evaluate, compare = compare, search = search,
-			review_skill = reviewSkill, review_anchor = reviewAnchor, compare_scenarios = compareScenarios })[action]
+			review_skill = reviewSkill, review_anchor = reviewAnchor, compare_scenarios = compareScenarios,
+			screen_scenarios = function(input) return compareScenarios(input, true) end })[action]
 		check(operation, "Unknown Build Maker operation.")
 		return operation(arguments)
 	end,

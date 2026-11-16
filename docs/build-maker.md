@@ -85,6 +85,21 @@ An anchor is a required item, gem or passive, together with the effect the build
 
 Carry the anchor and version, candidate ID, mechanic IDs, scenario inputs, and evidence references through the handoffs. These links identify stale results when an upstream assumption changes. Start with explicit batched requests and saved fixtures. Add caching or broader search only after measuring repeated work.
 
+### Candidate generation and regeneration
+
+| Layer | Implementation and acceptance condition |
+| --- | --- |
+| L1 | Freeze the existing Twister draft, its class, ascendancy, level, allocated tree, gear, jewels, selected component, eligibility criteria, and the original Pinnacle opening and three-stage scenarios. Replay the baseline against the saved benchmark before interpreting deltas. Report generated-build eligibility separately from public-reference coverage. |
+| L2 | Store proposed skill-group changes and the PoB observations that justify their refinement in a versioned profile. Generate separate Barrage/Frenzy, direct damage and Frost Wall/Verglas candidates. Record parent and recipe for each new candidate. A second generation must use a measured observation from its parent, such as Barrage repeats or a Frost Wall attribute warning. |
+| L3 | Use the existing PoB scenario ranker as the eligibility gate and measure the same damage component for every candidate. Keep the baseline in contention. Rank equivalent legal candidates by their lowest relative damage across the frozen scenarios, then their mean relative damage. The pilot passes when a regenerated candidate is eligible in both scenarios, beats the original in both, and its damage reproduces after exporting and reopening its PoB code. Record rejected candidates and reasons. |
+| L4 | Report configured Barrage damage together with a same-build replay with Barrage removed. Retain activation timing, Frenzy generation and retention, and overlap as runtime evidence gaps. A later generalization test must use a skill or item-centered case that was set aside while developing the Twister profile. |
+
+The first search changes gem groups and support links. Equipment, passive allocations and combat settings come from the baseline. Support-gem costs and market availability are outside this pilot. The reported damage is specific to the selected component and scenarios.
+
+Run `python -B tools/build_maker.py optimize request.json` or call `optimize_build` with the complete `baseline` specification, an explicit `selection`, and shared `scenarios`. Pass the same `criteria` as the baseline benchmark. The default is two generations. The result includes per-scenario eligibility, candidate ancestry and trigger evidence, and the verified winner's PoB share code.
+
+The Twister pilot replayed the existing Amazon, Pathfinder, and Ritualist drafts. Five of six generated candidates per draft passed both frozen scenarios. The second-generation Barrage and physical-support candidate improved configured damage by 131.5% to 143.8% across the six comparisons. Removing Barrage from each winner left a measured improvement of 10.2% to 16.1%. The Frost Wall repair removed its Intelligence warning and remained below the baseline in both scenarios.
+
 #### Example handoffs
 
 - **The Taming as the required item.** L1 resolves the variant with all three elemental-ground effects. L2 proposes Twister and records Trinity as a separate conditional scaling candidate. L3 isolates the ring with manual ground flags off and Resonance held fixed, then measures Resonance while keeping the ring equipped. L4 checks whether the build can maintain enough Resonance or other conditional effects for the recommendation.
@@ -95,6 +110,79 @@ Carry the anchor and version, candidate ID, mechanic IDs, scenario inputs, and e
 1. **Shared scope and discovery.** Reuse the planned granted-skill and linked-attack screening. Add an item review entry point alongside `review_build_skill`, backed by the same versioned interaction records. The Taming must surface Twister and its elemental-ground prerequisites. Starting from Twister must surface The Taming through the same interaction. An unresolved item variant or an unmodeled modifier must retain its uncertainty in the review.
 2. **Controlled comparison and ranking.** Reuse `compare_builds`, `compare_build_scenarios` and `criteria` for the initial implementation. Test The Taming equipped and replaced with manual ground flags off, keeping the selected Twister component and encounter constant. A skill-granting item gets a fixture in which removing the item invalidates the skill selection and only equipped variants qualify for ranking. Entangle and Hollow Form fixtures cover skill/passive discovery, and a higher-DPS candidate that fails a required mana or resistance target stays outside the recommended results.
 3. **Evidence and reruns.** Add a fixture where an unmeasured condition can change which candidate ranks first. The report must request the relevant L4 measurement and retain the L3 numbers as conditional. Change one interaction or scenario input and verify that dependent results are recalculated under the updated conditions. Keep Spark, Twister and Entangle regression coverage.
+
+### A/B benchmarks against public builds
+
+Use the public leaderboard and character export controls to collect inputs. The benchmark runs locally on supplied inputs. A group is a recorded league and a combination of ascendancy, item and main-skill filters. Use one group per ascendancy for the first pass. An item or skill benchmark can define narrower groups.
+
+| Layer | Automated step | Review only when needed |
+| --- | --- | --- |
+| L1 | Freeze the supplied ordered pools, use a recorded seed to draw one from the first ten ranks by default, and match each submitted PoB export to its selected URL. | Supply public list rows and export only the selected build. Record missing exports and empty pools without redraws. |
+| L2 | Check the reference's saved primary skill against the frozen skill filter. Identify the requested damage component and verify required grants and anchors. | Review cases where the site lists the target skill as a secondary skill. Choose a common component and required item variant for new groups. |
+| L3 | Normalize scenarios, resolve the enabled skill source and weapon set using PoB, and check feasibility before calculating deltas and leaders. Record selection evidence and concurrent scope and feasibility issues. | Review ambiguous sources without a saved selection, missing or incompatible grants, and unmet build requirements. |
+| L4 | Collect declared evidence gaps and flag scenario-dependent changes in the leader. Group repeated issues across scenarios in one review queue. | Review the queue and measure only runtime assumptions that could change a conclusion. |
+
+An A/B result is a benchmark between two build snapshots. A single upper-ranked draw per group supports mechanism discovery. It does not estimate the performance of a whole ascendancy or attribute the full damage difference to one item. Use a controlled variant or more samples for those claims.
+
+**Step 1 — Sample.** Pass the ordered list rows to the `sample_ab` command or `sample_build_ab` tool. This example uses a placeholder character URL.
+
+```json
+{
+  "seed": 42,
+  "top_n": 10,
+  "groups": [{
+    "id": "gemling-twister",
+    "league": "forbiddenrites",
+    "order": "level descending",
+    "filters": {"ascendancy": "Gemling Legionnaire", "skill": "Twister"},
+    "candidates": [{
+      "rank": 1,
+      "url": "https://poe.ninja/poe2/builds/forbiddenrites/character/Account-0000/Character"
+    }]
+  }]
+}
+```
+
+**Step 2 — Compare.** Pass the saved result as `sample` to `run_ab` or `run_build_ab`. Supply `pairs` keyed by group ID. Each pair accepts `reference` with the drawn public `url` and original `base_code`, `build` with a `base_code` or `spec`, and a shared `selection` with `skill_id`. The engine selects the component automatically when there is only one. For a skill with several components, use the corresponding label from `review_build_skill`. The local CLI also accepts PoB XML. Use the existing `scenarios`, `optimization` and `criteria` fields for explicit conditions and required modifiers. Omit unfinished pairs to process the others. The saved draw remains reproducible when the missing inputs arrive.
+
+With the local CLI, either side may use `base_code_file` in place of an inline export. Save the selected character's public PoB code as a text file and use a path relative to the comparison request.
+
+```powershell
+python -B tools/build_maker.py sample_ab ab-groups.json
+python -B tools/build_maker.py run_ab ab-pairs.json
+```
+
+The default metric is `AverageDamage`. Set `optimization.metric` to `TotalDPS` or `CombinedDPS` for the relevant damage-per-second output. A component displayed as average hit cannot be ranked as combined DPS. Read the compact `review_queue` first, then load full PoB rows with `include_details: true` only when needed. The default materiality threshold is 10% and can be changed with `review_threshold_percent`. Scope mismatches, failed feasibility and unresolved sources remain visible with no winner for that scenario. Use different league or build-version groups separately. The tool checks the supplied URL and PoB data, and provenance of a manually copied export depends on the person collecting it.
+
+#### Forbidden Rites benchmark follow-up
+
+| Layer | Cause found in the ten-build run | Plan and acceptance condition |
+| --- | --- | --- |
+| L1 | The frozen draw and imports succeeded for all ten. Public skill filters admitted builds whose saved main skill differed. | Keep the seed, order, selected URLs, original exports, counterparts and scenario inputs for reruns. Record the public filter separately from the PoB selection. |
+| L2 | Five references saved a different main skill. Ice Shot also appeared in Mirage groups, and Whirling Assault was a linked attack in the Hollow Form group. | Surface the saved-main mismatch even when feasibility also fails. Preserve the exact requested component and validate the real granting node, item or gem. |
+| L3 | Spirit Walker and Deadeye had ambiguous Ice Shot groups. Martial Artist's set 2 was incompatible with Whirling Assault. Nine groups had at least one feasibility failure after these sources were resolved. | Prefer the enabled saved main skill or a unique match in its group on the current set, then the only compatible source on that set. Probe the alternate set when the current set has no compatible source. Verify the actual source, component and set in PoB and log the selection. Keep unresolved ties in review. The same ten pairs must return both measurements where the engine can evaluate the source. Preserve the original exports and rank only rows satisfying the existing scope and feasibility checks. |
+| L4 | The configured snapshots left rotation, overlap and charge uptime unmeasured. | Keep these runtime assumptions in the evidence review. Use measured uptime or hit counts before making a sustained-damage claim. |
+
+The rerun of the frozen sample (`2026-11-16:forbiddenrites:10`) increased paired measurements from 7/10 builds and 11/14 scenarios to 10/10 builds and 14/14 scenarios. Spirit Walker and Deadeye used the saved Ice Shot Arrow source. Martial Artist used Whirling Assault linked through Hollow Form on set 1, while the imported primary selection remained Rend on set 2. The measured rows from the initial run reproduced exactly. Nine references failed the existing feasibility checks and five had a saved-main mismatch, with four in both groups. All ten therefore stayed outside the ranking.
+
+#### Feasibility audit
+
+| Layer | Automated step and acceptance condition |
+| --- | --- |
+| L1 | Capture feasibility when PoB first opens each submitted snapshot and again after reloading the prepared XML. Flag a problem introduced on reload separately. Recount gem groups and lineage support assignments after PoB reconciles granted and stale groups. A reconciled-away group must contribute zero slots, and a real tenth socketed group must still exceed a nine-slot budget. |
+| L2 | Use the original export and preserve the main-skill scope check. The submitted snapshot establishes which requirements fail in PoB. If the exporter omitted gameplay toggles or group weapon assignments, require source evidence before changing skill enablement, reservations, equipment or passive allocations. |
+| L3 | Record checks and warning history before and after applying shared scenario settings and then after selecting the requested skill and weapon set. Elemental resistance penalty is shared, defaults to the existing endgame value, and cannot be overridden on one side. A fixture with a saved campaign penalty must expose the change under endgame normalization. Keep unused weapon-set points visible as information and retain blocking status for overallocated points and other requirements. |
+| L4 | Preserve declared runtime checks even for held scenarios. Confirm conditional resistances, reservation usage and skill uptime with gameplay evidence before attributing saved-snapshot deficits to the live character. |
+
+The compact `feasibility_diagnostics` reports when each check or warning first appeared and how it changed. Use `include_details: true` for the full checks at each stage. In the same ten-build sample, all eight resistance shortfalls and four negative Spirit results were already present when PoB opened A and their values stayed the same through all stages. No final blocking warning first appeared on reload, scenario normalization or skill selection. Recounting removed one falsely counted group in each of Pathfinder, Spirit Walker, Deadeye, Martial Artist and Stormweaver. Each still exceeded its slot limit. Martial Artist's Wind Dancer Dexterity warning cleared on weapon set 1, and its unused set-2 points are informational. All 14 paired damage measurements reproduced and all ten pairs remained ineligible for a winner.
+
+#### Screen before drawing a new sample
+
+Use `screen_ab` with the ranked `groups`, a `seed`, `top_n`, and a `count`. Supply original exports in `exports` keyed by normalized character URL and a `templates` entry for each group with the Build Maker `build`, shared `selection`, and any scenarios, criteria and optimization options. Use `exclude_urls` to retain the earlier references as a separate baseline. Each group requires a main-skill filter.
+
+Run `python -B tools/build_maker.py screen_ab screening.json` to produce the screening report.
+
+The engine screens A alone with the same encounter, skill/component, anchors and feasibility criteria used in the A/B comparison. It records the saved main skill, scenario failures, individual checks and PoB warnings. Missing exports and baseline exclusions have their own statuses. A reference must pass every configured scenario to enter the draw. The draw orders distinct eligible URLs by a seeded hash across the screened rank bands and takes up to the requested count without replacement. The report retains the complete pool and embeds a `benchmark_request` for `run_ab`. Keep input and output request files beside the exports so relative paths resolve. If the eligible pool is smaller than requested, record the shortfall and preserve the criteria when expanding the ranked pool.
 
 ## Acceptance criteria
 
@@ -147,7 +235,7 @@ Restart Codex after updating the registered `pob2` server so it discovers the ne
 
 A scenario comparison may supply a shared `selection` with a granted `skill_id` and an optional `component` using the PoB stat set label. For Entangle, use `EntanglePlayer` with `Fissures` or `Vines`. A build spec may also supply this selection for a single evaluation. The report shows the original main skill and the evaluated component for each scenario row. Use the selected skill's `CombinedDPS` or `AverageDamage` as appropriate. `FullDPS` follows each build's saved Full DPS inclusions.
 
-To rank candidates, pass `optimization` alongside the scenario request. Damage metrics require a shared skill and component. The following fields rank supplied builds by Twister damage while preserving the required The Taming effect.
+To rank candidates, pass `optimization` alongside the scenario request. Damage metrics require a shared skill and use a common component. Specify the component if the skill has multiple stat sets. The following fields rank supplied builds by Twister damage while preserving the required The Taming effect.
 
 ```json
 {

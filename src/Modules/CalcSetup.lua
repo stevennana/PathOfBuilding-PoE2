@@ -2098,6 +2098,8 @@ function calcs.initEnv(build, mode, override, specEnv)
 					i = i + 1
 				end
 			end
+			-- Count the reconciled groups after imported aliases have been removed.
+			build.skillsTab:UpdateGlobalGemCountAssignments()
 
 			-- Generated groups can become the selected main group, most notably when an
 			-- imported build contains only a skill granted by a swapped weapon. Restart

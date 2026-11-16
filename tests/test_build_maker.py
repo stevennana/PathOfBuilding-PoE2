@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from xml.etree import ElementTree
 
@@ -120,8 +121,9 @@ class BuildMakerTest(unittest.TestCase):
         )
         listed, *replies = [json.loads(line)["result"] for line in process.stdout.splitlines()]
         self.assertEqual({"read_build", "read_character", "set_checkbox", "search_build_data",
-                          "evaluate_build", "compare_builds", "review_build_skill", "review_build_anchor",
-                          "compare_build_scenarios"}, {tool["name"] for tool in listed["tools"]})
+                          "evaluate_build", "compare_builds", "optimize_build", "review_build_skill", "review_build_anchor",
+                          "compare_build_scenarios", "sample_build_ab", "run_build_ab"},
+                         {tool["name"] for tool in listed["tools"]})
         for reply in replies:
             self.assertFalse(reply.get("isError"), reply)
         search, evaluation, comparison, review, item_review, scenarios = [
@@ -233,7 +235,7 @@ class TwisterScenarioTest(unittest.TestCase):
         self.assertGreater(gemling["result"]["stats"]["CombinedDPS"], opening_gemling["stats"]["CombinedDPS"])
 
     def test_rejects_conflicting_scenario_settings(self):
-        for key, value in (("enemyFireResist", 5), ("whirlwindStages", 1)):
+        for key, value in (("enemyFireResist", 5), ("whirlwindStages", 1), ("resistancePenalty", 0)):
             with self.subTest(key=key):
                 request = copy.deepcopy(self.request)
                 request["scenarios"][0]["overrides"]["Gemling"]["config"][key] = value
@@ -274,6 +276,42 @@ class TwisterScenarioTest(unittest.TestCase):
             self.assertNotIn("BarrageRepeats", base)
             self.assertAlmostEqual(empowered["TotalDPS"], base["TotalDPS"] * empowered["BarrageDamageMultiplier"])
             self.assertAlmostEqual(1 + repeats * 0.56, empowered["BarrageDamageMultiplier"])
+
+    def test_twister_regenerates_from_pob_evidence_and_reopens(self):
+        baseline = copy.deepcopy(self.request["builds"][0]["spec"])
+        original = copy.deepcopy(baseline)
+        common = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82, "enemyDistance": 30,
+                  "useFrenzyCharges": False, "configResonanceCount": 0}
+        report = run_request("optimize", {
+            "baseline": baseline,
+            "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            "criteria": {"mana_mode": "single_cast"},
+            "scenarios": [{"name": "Opening", "config": {**common, "whirlwindStages": 0}},
+                          {"name": "Three stages", "config": {**common, "whirlwindStages": 3}}],
+        })
+        self.assertEqual(original, baseline)
+        self.assertEqual({key: value for key, value in baseline.items() if key != "skills"},
+                         {key: value for key, value in report["winner_spec"].items() if key != "skills"})
+        candidates = {row["id"]: row for row in report["candidates"]}
+        winner = candidates[report["winner"]]
+        self.assertEqual(2, winner["round"])
+        self.assertTrue(winner["eligible"])
+        self.assertTrue(all(item["stat"] == "BarrageRepeats" for item in winner["trigger_evidence"]))
+        self.assertGreater(winner["score"]["worst_ratio"], 1)
+        self.assertEqual([row["value"] for row in winner["scenarios"]],
+                         [row["value"] for row in report["reopened"]])
+        control, = report["controls"]
+        self.assertEqual("without_barrage", control["id"])
+        self.assertTrue(control["runtime_checks"])
+        for selected, unempowered, base in zip(winner["scenarios"], control["scenarios"],
+                                               candidates["baseline"]["scenarios"], strict=True):
+            self.assertGreater(selected["value"], unempowered["value"])
+            self.assertGreater(unempowered["value"], base["value"])
+        crystal = candidates["baseline/frost_wall_verglas"]
+        self.assertFalse(crystal["eligible"])
+        repaired = candidates[crystal["id"] + "/lower_frost_wall_requirement"]
+        self.assertTrue(repaired["eligible"])
+        self.assertIn("Frost Wall", repaired["trigger_evidence"][0]["warning"])
 
     def test_twister_ground_and_derived_crystal_damage(self):
         spec = self.request["builds"][1]["spec"]
@@ -419,6 +457,20 @@ class EntangleTest(unittest.TestCase):
 
 
 class GrantedAnchorTest(unittest.TestCase):
+    def test_gem_group_warning_uses_reconciled_import(self):
+        spark = [{"id": "Metadata/Items/Gems/SkillGemSpark", "level": 1}]
+        saved = run_request("evaluate", {"spec": {"level": 90, "skills": [spark] * 9}})
+        doc = ElementTree.fromstring(saved["xml"])
+        skills = doc.find("./Skills/SkillSet")
+        extra = copy.deepcopy(skills.find("./Skill"))
+        skills.append(extra)
+        extra.set("source", "Item:99:Removed Wand")
+        stale = run_request("evaluate", {"base_xml": ElementTree.tostring(doc, encoding="unicode")})
+        self.assertFalse(any("too many gem groups" in warning for warning in stale["warnings"]))
+        extra.attrib.pop("source")
+        excess = run_request("evaluate", {"base_xml": ElementTree.tostring(doc, encoding="unicode")})
+        self.assertTrue(any("too many gem groups" in warning for warning in excess["warnings"]))
+
     def test_hollow_sources_and_eligible_linked_attack(self):
         spec = {
             "class": "Monk", "ascendancy": "Martial Artist", "level": 90,
@@ -467,6 +519,206 @@ class GrantedAnchorTest(unittest.TestCase):
         self.assertEqual("Weapon 1", equipped["result"]["skill_sources"]["ReapPlayer"]["slot"])
         self.assertIn("Missing enabled active skill", removed["error"])
         self.assertIn({"name": "Removed", "reason": "evaluation_error"}, report["scenarios"][0]["ranking"]["excluded"])
+
+
+class ABBenchmarkTest(unittest.TestCase):
+    league = "forbiddenrites"
+
+    def group(self, name, ranks):
+        return {
+            "id": name, "league": self.league, "order": "level descending",
+            "filters": {"ascendancy": "Gemling Legionnaire", "item": "The Taming", "skill": "Twister"},
+            "candidates": [{"rank": rank, "url": self.url(f"Fixture-{rank}")} for rank in ranks],
+        }
+
+    def url(self, name):
+        return f"https://poe.ninja/poe2/builds/{self.league}/character/BuildMakerFixture-0000/{name}"
+
+    def test_sampling_is_reproducible_and_respects_rank_cutoff(self):
+        groups = [self.group("twister", [24, 1, 3, 2]), self.group("empty", [24])]
+        first = run_request("sample_ab", {"seed": 42, "top_n": 3, "groups": groups})
+        second = run_request("sample_ab", {"seed": 42, "top_n": 3, "groups": [
+            {**group, "candidates": list(reversed(group["candidates"]))} for group in groups
+        ]})
+        self.assertEqual(first, second)
+        self.assertEqual([1, 2, 3], [row["rank"] for row in first["groups"][0]["pool"]])
+        self.assertIn(first["groups"][0]["selected"], first["groups"][0]["pool"])
+        self.assertIsNone(first["groups"][1]["selected"])
+        tampered = copy.deepcopy(first)
+        tampered["groups"][0]["selected"]["url"] = self.url("Different")
+        with self.assertRaisesRegex(ValueError, "changed after the draw"):
+            run_request("run_ab", {"sample": tampered, "pairs": {}})
+
+    def test_feasibility_audit_identifies_shared_scenario_penalty(self):
+        spec = {"level": 90, "skills": [[{"id": "Metadata/Items/Gems/SkillGemSpark", "level": 1}]]}
+        saved = run_request("evaluate", {"spec": {**spec, "config": {"resistancePenalty": 0}}})
+        group = self.group("spark", [1])
+        group["filters"] = {"skill": "Spark"}
+        plan = run_request("sample_ab", {"seed": 42, "groups": [group]})
+        pair = {
+            "reference": {"url": self.url("Fixture-1"), "base_code": saved["share_code"]},
+            "build": {"spec": spec}, "selection": {"skill_id": "SparkPlayer", "component": "Base"},
+            "criteria": {"minimum_resistances": {"Fire": 0}},
+        }
+        report = run_request("run_ab", {"sample": plan, "pairs": {"spark": pair}})
+        scenario = report["pairs"][0]["scenarios"][0]
+        for side, origin in (("A", "scenario"), ("B", "saved")):
+            fire = scenario[side]["feasibility_diagnostics"]["checks"]["Fire_resistance"]
+            self.assertEqual(origin, fire["first_observed"])
+            self.assertEqual(saved["stats"]["FireResist"] - 60, fire["history"]["evaluated"]["actual"])
+        self.assertEqual(0, scenario["A"]["feasibility_diagnostics"]["context"]["reloaded"]["resistance_penalty"])
+        self.assertEqual(-60, scenario["A"]["feasibility_diagnostics"]["context"]["scenario"]["resistance_penalty"])
+
+    def test_unused_weapon_passives_are_informational(self):
+        fixture = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        built = run_request("evaluate", fixture)
+        xml = ElementTree.fromstring(built["xml"])
+        tree = xml.find("./Tree/Spec")
+        ElementTree.SubElement(tree, "WeaponSet2", {"nodes": str(fixture["spec"]["passives"][0])})
+        saved = run_request("evaluate", {"base_xml": ElementTree.tostring(xml, encoding="unicode")})
+        warning = "You have 1 Weapon set 1 passives available"
+        self.assertIn(warning, saved["warnings"])
+        self.assertIn(warning, saved["feasibility"]["informational_warnings"])
+        self.assertEqual({"status": "met", "count": 1, "blocking_count": 0},
+                         saved["feasibility"]["checks"]["pob_warnings"])
+
+    def test_screening_draws_only_verified_references(self):
+        fixture = json.loads(TWISTER_SCENARIOS.read_text(encoding="utf-8"))["builds"][1]["spec"]
+        export = run_request("evaluate", {"spec": fixture})["share_code"]
+        group = self.group("twister", [1, 2, 3, 4, 5, 11])
+        wrong_skill = {**self.group("wrong", [6]), "filters": {"skill": "Lightning Spear"}}
+        template = {"build": {"spec": fixture}, "selection": {"skill_id": "TwisterPlayer"}}
+        request = {
+            "seed": "screen", "count": 1, "groups": [group, wrong_skill],
+            "templates": {"twister": template, "wrong": template},
+            "exports": {self.url(f"Fixture-{index}"): {"base_code": export} for index in (1, 2, 6)},
+            "exclude_urls": [self.url("Fixture-5")],
+        }
+        report = run_request("screen_ab", request)
+        rows = {row["rank"]: row for row in report["candidates"]}
+        self.assertEqual({1, 2, 3, 4, 5, 6}, set(rows))
+        self.assertEqual(2, report["eligible_count"])
+        self.assertEqual(["missing_export"], rows[3]["reasons"])
+        self.assertEqual(["baseline_sample"], rows[5]["reasons"])
+        self.assertEqual(["reference_main_skill_mismatch"], rows[6]["reasons"])
+        selected = report["selected"][0]
+        self.assertIn(selected["rank"], (1, 2))
+        benchmark = run_request("run_ab", report["benchmark_request"])
+        self.assertEqual(selected["url"], benchmark["pairs"][0]["selected"]["url"])
+        self.assertEqual("tie", benchmark["pairs"][0]["scenarios"][0]["leader"])
+
+    def test_each_group_keeps_its_draw_when_a_pair_is_unavailable(self):
+        plan = run_request("sample_ab", {"seed": 42, "groups": [
+            self.group("missing", [1]), self.group("bad-export", [2]), self.group("wrong-url", [3]),
+        ]})
+        comparison = {"build": {"spec": {"level": 90}},
+                      "selection": {"skill_id": "TwisterPlayer", "component": "Twister"}}
+        report = run_request("run_ab", {"sample": plan, "pairs": {
+            "bad-export": {**comparison, "reference": {"url": self.url("Fixture-2"), "base_code": "invalid"}},
+            "wrong-url": {**comparison, "reference": {"url": self.url("Fixture-4"), "base_code": "invalid"}},
+        }})
+        self.assertEqual(["awaiting_pair", "error", "error"], [row["status"] for row in report["pairs"]])
+        self.assertIn("Invalid PoB2 share code", report["pairs"][1]["error"])
+        self.assertIn("seeded draw", report["pairs"][2]["error"])
+
+    def test_local_cli_reads_export_file_and_keeps_missing_files_local_to_pair(self):
+        plan = run_request("sample_ab", {"seed": 42, "groups": [
+            self.group("existing", [1]), self.group("missing", [2]),
+        ]})
+        pairs = {}
+        for name, rank in (("existing", 1), ("missing", 2)):
+            pairs[name] = {
+                "reference": {"url": self.url(f"Fixture-{rank}"), "base_code_file": f"{name}.txt"},
+                "build": {"spec": {"level": 90}},
+                "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            }
+        with tempfile.TemporaryDirectory() as directory:
+            request = Path(directory) / "request.json"
+            request.write_text(json.dumps({"sample": plan, "pairs": pairs}), encoding="utf-8")
+            request.with_name("existing.txt").write_text("invalid\n", encoding="utf-8-sig")
+            process = subprocess.run(
+                [sys.executable, "-B", str(TOOLS / "build_maker.py"), "run_ab", str(request)],
+                cwd=ROOT, capture_output=True, text=True, check=True,
+            )
+        existing, missing = json.loads(process.stdout)["pairs"]
+        self.assertIn("Invalid PoB2 share code", existing["error"])
+        self.assertIn("missing.txt", missing["error"])
+
+    def test_live_engine_comparison_reports_only_material_review(self):
+        fixture = json.loads(TWISTER_SCENARIOS.read_text(encoding="utf-8"))["builds"][1]["spec"]
+        own = {**fixture, "skills": [group for group in fixture["skills"]
+                                    if group[0]["id"] != "Metadata/Items/Gems/SkillGemTrinity"]}
+        reference = run_request("evaluate", {"spec": fixture})["share_code"]
+        plan = run_request("sample_ab", {"seed": "repeatable", "groups": [self.group("twister", [1])]})
+        common = {"enemyIsBoss": "Pinnacle", "enemyLevel": 82, "whirlwindStages": 3}
+        report = run_request("run_ab", {"sample": plan, "pairs": {
+            "twister": {
+                "reference": {"url": self.url("Fixture-1"), "base_code": reference},
+                "build": {"spec": own},
+                "selection": {"skill_id": "TwisterPlayer"},
+                "optimization": {"metric": "CombinedDPS"},
+                "scenarios": [{"name": "Opening", "config": {**common, "configResonanceCount": 0}},
+                              {"name": "Charged", "config": {**common, "configResonanceCount": 300},
+                               "runtime_checks": ["Measure Resonance uptime."]}],
+            },
+        }})
+        row = report["pairs"][0]
+        self.assertEqual("completed", row["status"])
+        self.assertEqual(["B", "A"], [scene["leader"] for scene in row["scenarios"]])
+        self.assertEqual("conditional", row["scenarios"][1]["status"])
+        self.assertNotIn("details", row)
+        queue = report["review_queue"]
+        self.assertEqual({"material_damage_delta", "runtime_evidence_needed", "leader_changes_by_scenario"},
+                         {entry["issue"] for entry in queue})
+        self.assertTrue(all(entry.get("scenarios", ["Charged"]) == ["Charged"] for entry in queue))
+        self.assertIn("skills", row["changes"])
+
+    def test_skill_selection_preserves_saved_copy_and_reports_unresolved_duplicates(self):
+        fixture = json.loads(TWISTER_SCENARIOS.read_text(encoding="utf-8"))["builds"][1]["spec"]
+        full_links = fixture["skills"][0]
+        skills = [[full_links[0]], full_links, [{"id": "Metadata/Items/Gems/SkillGemSpark"}]]
+        report = run_request("compare_scenarios", {
+            "builds": [
+                {"name": "Saved Twister", "spec": {**fixture, "skills": skills, "main_group": 2}},
+                {"name": "Saved Spark", "spec": {**fixture, "skills": skills, "main_group": 3}},
+            ],
+            "resolve_selection": True,
+            "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            "scenarios": [{"name": "Opening", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
+        })
+        saved, ambiguous = report["scenarios"][0]["builds"]
+        self.assertEqual("saved_main_skill", saved["selection_resolution"]["rule"])
+        self.assertEqual(2, saved["selection_resolution"]["socket_group"])
+        self.assertGreater(saved["result"]["stats"]["CombinedDPS"], 0)
+        self.assertIn("Ambiguous active skill", ambiguous["error"])
+
+    def test_alternate_weapon_set_is_probed_and_reverified(self):
+        fixture = json.loads(TWISTER_SCENARIOS.read_text(encoding="utf-8"))["builds"][1]["spec"]
+        skills = [fixture["skills"][0], [{"id": "Metadata/Items/Gems/SkillGemSpark"}]]
+        native = run_request("evaluate", {"spec": {**fixture, "skills": skills, "main_group": 2}})
+        xml = ElementTree.fromstring(native["xml"])
+        xml.find("./Items").set("useSecondWeaponSet", "true")
+        xml.find("./Items/ItemSet").set("useSecondWeaponSet", "true")
+        alternate = ElementTree.tostring(xml, encoding="unicode")
+        for slot in xml.findall(".//Slot[@name='Weapon 1']"):
+            slot.set("itemId", "0")
+        report = run_request("compare_scenarios", {
+            "builds": [
+                {"name": "Both sets", "base_xml": alternate},
+                {"name": "No compatible weapon", "base_xml": ElementTree.tostring(xml, encoding="unicode")},
+            ],
+            "resolve_selection": True,
+            "selection": {"skill_id": "TwisterPlayer", "component": "Twister"},
+            "scenarios": [{"name": "Opening", "config": {"enemyIsBoss": "Pinnacle", "enemyLevel": 82}}],
+        })
+        recovered, unavailable = report["scenarios"][0]["builds"]
+        self.assertEqual("Spark", recovered["original_main_skill"])
+        resolution = recovered["selection_resolution"]
+        self.assertEqual(("alternate_weapon_set", 2, 1), (
+            resolution["rule"], resolution["original_weapon_set"], resolution["evaluated_weapon_set"],
+        ))
+        self.assertGreater(recovered["result"]["stats"]["CombinedDPS"], 0)
+        self.assertIn("Missing enabled active skill", unavailable["error"])
 
 
 if __name__ == "__main__":
