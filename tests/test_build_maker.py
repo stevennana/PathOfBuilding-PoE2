@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 sys.path.insert(0, str(TOOLS))
 from build_maker import decode_build, run_request
+from build_maker_search import repair_evidence
 
 EXAMPLE = ROOT / "tests" / "fixtures" / "build_maker_spark.json"
 TWISTER_SCENARIOS = ROOT / "tests" / "fixtures" / "build_maker_twister_scenarios.json"
@@ -139,6 +140,22 @@ class BuildMakerTest(unittest.TestCase):
         self.assertEqual(rows[0]["result"], rows[1]["result"])
 
 
+class VariantRepairTest(unittest.TestCase):
+    def test_repair_requires_measured_coverage_of_all_blockers(self):
+        original = {"stats": {"Int": 77}, "mana_balance": 10}
+        blocked = {"name": "Opening", "eligible": False, "reason": "feasibility_unmet",
+                   "stats": {"Int": 77, "ReqInt": 90}, "mana_balance": -4,
+                   "failed_checks": {"pob_warnings": {"blocking_count": 1}, "mana_sustain": {"status": "unmet"}}}
+        donor = {"stats": {"Int": 97}, "mana_balance": 15}
+        def evidence(supply, candidate=blocked):
+            return repair_evidence({"scenarios": [candidate]}, {"scenarios": [supply]}, {"scenarios": [original]})
+        self.assertEqual([("Int", 13), ("mana_balance", 4)],
+                         [(entry["stat"], entry["deficit"]) for entry in evidence(donor)])
+        self.assertEqual([], evidence({**donor, "mana_balance": 13}))
+        self.assertEqual([], evidence(donor, {**blocked, "failed_checks": {**blocked["failed_checks"],
+                                                                          "spirit": {"status": "unmet"}}}))
+
+
 class SparkRegenerationTest(unittest.TestCase):
     def test_explicit_variants_combine_measured_slot_upgrades(self):
         request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
@@ -184,6 +201,23 @@ class SparkRegenerationTest(unittest.TestCase):
         self.assertGreater(winner["scenarios"][0]["value"],
                            max(row["scenarios"][0]["value"] for row in rows.values() if row["round"] < 3))
         self.assertEqual(winner["scenarios"][0]["value"], report["reopened"][0]["value"])
+
+    def test_explicit_search_retains_mana_improvement_without_damage_gain(self):
+        request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))
+        items = request["baseline"]["equipment"]
+        variants = [
+            {"id": "wand", "changes": {"equipment": {"Weapon 1": items["Weapon 1"].replace(
+                "104% increased Spell Damage", "140% increased Spell Damage")}}},
+            {"id": "mana", "changes": {"equipment": {"Ring 1": items["Ring 1"] +
+                                                       "\n25% increased Mana Regeneration Rate"}}},
+        ]
+        report = run_request("optimize", {**request, "metric": "CombinedDPS", "variants": variants})
+        rows = {row["id"]: row for row in report["candidates"]}
+        self.assertEqual("baseline/wand/mana", report["winner"])
+        self.assertEqual(rows["baseline"]["scenarios"][0]["value"], rows["baseline/mana"]["scenarios"][0]["value"])
+        self.assertEqual(rows["baseline/wand"]["scenarios"][0]["value"], report["reopened"][0]["value"])
+        self.assertGreater(report["reopened"][0]["mana_balance"], rows["baseline/wand"]["scenarios"][0]["mana_balance"])
+        self.assertEqual([report["winner"]], [row["candidate"] for row in report["damage_mana_tradeoffs"]])
 
     def test_spark_regenerates_from_measured_mana_headroom(self):
         request = json.loads((ROOT / "tests/fixtures/build_maker_spark_infernalist.json").read_text(encoding="utf-8"))

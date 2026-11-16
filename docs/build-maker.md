@@ -133,8 +133,8 @@ For any supported PoB damage component, `optimize` accepts an explicit `metric` 
 | Layer | Shared check |
 | --- | --- |
 | L1 | Freeze the original report's skill component, execution mode, encounter and feasibility criteria. Record item provenance and keep the gem-only result available beside the equipment trials. |
-| L2 | Measure each proposed change independently. Take the best eligible improvement from each of up to four distinct axes and retest each pair. With `rounds: 3`, extend eligible improved pairs with measured seeds on an unused axis. The same passive allocation in a different order counts as one candidate. |
-| L3 | Use PoB for requirements, eligibility and damage in every shared scenario. Rank using the lowest relative gain, then mean gain across scenarios. Record each combination's parents and measured gains. Reopen the winning PoB export and verify its output. |
+| L2 | Measure each proposed change independently. Keep the best eligible damage improvement from up to four axes and up to two extra mana alternatives. A mana alternative must improve the balance in at least one scenario and preserve it in the others. Test compatible pairs. With `rounds: 3`, extend eligible pairs that improve damage or mana. The same passive allocation in a different order counts as one candidate. |
+| L3 | Use PoB for requirements, eligibility and damage in every shared scenario. Rank by worst relative damage, then mean relative damage, with minimum mana balance as a tiebreaker. Report `damage_mana_tradeoffs` for eligible measured candidates that offer more minimum mana balance as worst-case damage decreases. Record each combination's parents and measured gains. Reopen the winning export and verify damage and mana balance. |
 | L4 | Keep hit damage distinct from ailment damage, repeatability and overlap. An item swap can change several affixes, so reserve single-affix or gem-level controls for attributing its effect. |
 
 The Shield Wall check uses a public slot swap, an effective gem-level control and the archived draft's fixed-gear gem trials. An unrelated Spark fixture verifies that the same search can combine eligible improvements in two slots.
@@ -157,6 +157,15 @@ The frozen draft reproduced 3,897 damage per Spear hit. The best pair reached 10
 Switching the configured Frenzy charge count from zero to one left the selected Spear and Lightning Bolts per-hit damage unchanged. Report the observed charge count and each component's per-hit output. Establishing split coverage, charge uptime and rotation sustain requires further evidence.
 
 The same search on Infernalist Spark measured 6,444 DPS on the original draft, 7,406 with the two equipment changes and 7,594 after adding a connected passive swap. Its exported winner also reproduced the result.
+
+#### Resource alternatives and requirement repairs
+
+- **L1** Replay the saved Lightning Spear damage winner with the same component, encounter and feasibility criteria. Repeat with the explicit repeated-cast gate when evaluating mana sustain.
+- **L2** Keep measured mana improvements even when they have flat or lower damage. For a promising candidate blocked solely by a measured attribute or repeated-cast mana deficit, try up to two additional pairs per search. The paired donor must be eligible, on a different axis and improve the needed quantities enough relative to the baseline. Measure the assembled build in PoB because modifiers can interact.
+- **L3** The Lightning Spear check must retain the mana ring and reopen a winner with the same 11,149 hit and a higher mana balance. The Spark check must combine an offensive wand with a damage-neutral regeneration ring, preserve the wand's opening DPS and increase the mana balance. Report damage and minimum mana of eligible alternatives at the chosen feasibility gate.
+- **L4** Treat mana balance as the modeled recovery minus cost of the selected skill. Charge cadence, leech uptime and the full rotation require separate evidence.
+
+In the Lightning Spear replay, the mana ring kept the damage winner at 11,149 damage per hit and raised its mana balance from +16.88 to +24.28 per second. The efficiency links and ring reached +60.43 per second at 10,613 damage per hit. A separate gear trial measured an Intelligence requirement of 90 against 77 available. An eligible belt variant supplied enough Intelligence for the assembled build to pass in PoB. The Spark wand held 7,011 DPS with and without the mana ring. Adding the ring raised the balance from +118.81 to +133.61 per second.
 
 #### Example handoffs
 

@@ -21,6 +21,7 @@ local reportedStats = {
 	"CombinedDPS", "TotalDPS", "FullDPS", "Life", "EnergyShield", "Armour", "Evasion",
 	"PhysicalMaximumHitTaken", "FireMaximumHitTaken", "ColdMaximumHitTaken",
 	"LightningMaximumHitTaken", "ChaosMaximumHitTaken", "FireResist", "ColdResist",
+	"Str", "Dex", "Int", "ReqStr", "ReqDex", "ReqInt",
 	"LightningResist", "ChaosResist", "Mana", "ManaUnreserved", "ManaCost",
 	"ManaPerSecondCost", "ManaRegenRecovery", "NetManaRegen", "ManaLeechGainRate", "ManaLeechGainPerHit",
 	"ManaLeechRate", "ManaOnHitRate", "Spirit",
