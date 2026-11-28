@@ -24,6 +24,131 @@ For requests that start from a required item, gem or passive, follow [the anchor
 3. Recheck the downstream decisions that consumed a changed output. An L1 scope change can change which L2 candidates qualify and invalidate their L3 and L4 results. An L2 mechanics or prerequisite change requires rerunning the affected L3 comparisons and revisiting the associated L4 checks. An L3 change requires revisiting L4 conclusions that use that result. When detailed evidence disproves an earlier assumption, correct the layer that owns it and run the affected checks forward again.
 4. Record the source, owning layer, changed assumption and affected checks. Run the cheapest checks across the relevant references and reserve detailed verification for cases that could change a recommendation. A shared behavior change also gets regression coverage from another skill or build design.
 
+### Design for generation and recommendation from a request
+
+This section defines development following commit `a699f8037`. The optimizer accepts a complete baseline and either a reviewed generation profile or supplied variants. The request-generation entry point now constructs initial inputs for the bounded scope described below. Broader equipment, mechanism and recommendation-quality work remains in the staged design. Completion of a calculation establishes its configured result.
+
+#### Layer contracts and dependencies
+
+| Layer | Proposed responsibility | Persisted handoff | Change propagation |
+| --- | --- | --- | --- |
+| L1 | Resolve requested anchors, class flexibility, data version, level, available equipment, target encounter, objectives and constraints. Freeze a supported scope before generation. | A versioned request with stable IDs, explicit assumptions, equipment policy, evaluation scenarios and calculation limits. | An anchor, objective, budget or version change invalidates affected L2 designs and their L3 and L4 results. A change to presentation alone keeps measurements reusable. |
+| L2 | Discover mechanisms, assemble initial complete builds, propose alternatives and repair unmet prerequisites. Follow equipment-first and skill/passive-first requests through the same dependency representation. | Complete candidate specs, parent IDs, generator/rule versions, source provenance, design rationale and unresolved dependencies. | A changed interaction or generation rule invalidates candidates using that rule and their dependent measurements. A failed activation prerequisite from L4 reopens the corresponding design. |
+| L3 | Validate item construction, compute PoB results, check user guardrails, repair or reject candidates, and rank eligible alternatives under the frozen scope. | Measurements, units, exact conditions, eligibility by check, candidate tradeoffs, replay results and reasons for stopping. | Changed gear, criteria or engine data requires new measurements. A changed ranking preference can reuse compatible measurements. |
+| L4 | Assess condition availability and sensitivity of the recommendation to unverified charge, hit, trigger and rotation assumptions. | Evidence tied to build/version/condition, bounds where justified, outstanding tests and recommendation status. | Verified timing updates the corresponding L3 scenario. New activation rules update L2 before downstream recalculation. |
+
+The handoff identity includes request, candidate, tree/game data, engine revision, generator revision, scenario, criteria and evidence revisions. Persist their content digests. A cached PoB result requires matching calculation inputs. Recommendation records also depend on objective and evidence revisions. Preserve historical results with their original inputs so upstream changes can be compared and stale recommendations identified.
+
+#### Request and recommendation contracts
+
+The `recommend` command and `recommend_build` tool share the implemented request-generation interface described below. The full contract in this table includes planned policy extensions. Existing `evaluate`, `optimize`, `screen_ab` and `run_ab` supply the calculation and comparison operations.
+
+| Input | Required meaning |
+| --- | --- |
+| Anchors | One or more skill, passive or item requirements resolved through current search and anchor review. Record the required effect and item variant when they matter. An item can grant the selected skill or enable a mechanism. |
+| Character policy | Level cap, fixed or flexible class/ascendancy, passive-point budget, permitted weapon sets and owned or locked equipment. Class flexibility produces separate legal candidates. |
+| Goal and guardrails | Main damage component and units, boss or clear objective, required resistance/Spirit/resource checks, and user-specified survival floors. Describe clear coverage with supported measurements and evidence. |
+| Equipment policy | Owned items, a supplied catalog, or modeled items generated from current game-data affixes. Record item-level/tier/rarity restrictions, availability evidence and any price source, currency and timestamp. Missing prices make monetary-budget compliance unknown. |
+| Conditions | Explicit opening scenario and relevant active-state scenarios, each with justified assumptions. A sustainable-boss request includes the repeated-cast gate and L4 rotation requirements. |
+| Search limits | Seed, maximum PoB evaluations and candidate breadth, plus time or generation bounds. Record defaults when omitted. Spend the limits across distinct designs, repairs and finalist replay. |
+
+If an unspecified input materially changes eligibility or the objective, return the unresolved decision and any useful provisional candidates. Apply reversible defaults where sufficient, including opening conditions and game-data version, and disclose them. A request with an unsupported effect can still receive an isolated PoB draft and a named evidence gap.
+
+Return candidate IDs, specs and PoB share codes together with scope, provenance, damage/defence/resource measurements, unmet checks and important assumptions. Return a small set of alternatives when objectives trade off. Recommendation status describes the actual evidence:
+
+- `draft` means a complete spec exists and still has unmet or unknown required checks.
+- `pob_validated` means the required snapshot checks pass and the export reproduces its measurements.
+- `conditional_recommendation` means a ranked candidate depends on an unresolved condition that could change the choice or violate a guardrail.
+- `recommendation` means the declared goals and guardrails pass and outcome-sensitive conditions have sufficient evidence for that scope.
+- `no_feasible_candidate` means the bounded search found none. Include exclusions, unsearched scope and the exhausted limit. It does not establish impossibility.
+
+#### L2 discovery and complete initial builds
+
+Reuse current gem, passive, base and unique searches and the bidirectional interaction records. Extend them with resolved tags, weapon restrictions, grant sources, resource effects and prerequisite relationships. Data adapters expose these facts from the active PoB data. Maintain reviewed records for mechanics whose activation or meaning requires interpretation. A new reference first supplies a hypothesis with provenance, then a reproducible test before it becomes an established reusable rule.
+
+Generate distinct mechanisms using common operations such as direct hit, ailment scaling, conversion, added damage, critical scaling, charge use, triggering and item-granted skills. Resolve each operation's prerequisites through the same representation. Support/tag matches propose experiments. PoB and prerequisite checks determine whether the candidate can proceed. A mechanism outside the supported representation stays visible as a coverage gap.
+
+Build each initial spec in dependency order:
+
+1. Resolve the requested damage source, its component, execution mode and grant. Choose compatible weapon bases and class/ascendancy alternatives.
+2. Construct connected passive routes under the allocated point budget. Seed several objectives such as offence, defence and resource efficiency. Include the path cost and mandatory grant nodes. Test alternate routes through PoB rather than relying on keyword weights as the final score.
+3. Select an initial legal equipment set from owned items, supplied catalogs or constrained modeled affixes. Reserve capacity for attributes, resistances and the mechanism's enabling items. Recompute conflicts when a required slot or weapon set changes.
+4. Add the main skill, compatible supports, resource solutions and necessary enabling skills. Account for gem groups, support-family limits, Spirit and actual source grants.
+5. Evaluate the complete spec. Return measured unmet checks to the repair queue. Preserve unsuccessful designs with reasons and proceed to another mechanism within the budget.
+
+The initial-build repair loop must operate before the existing optimizer's eligible-baseline gate. It can pair an invalid damage candidate with a measured repair and must evaluate the complete combination. Keep `optimize`'s existing contract for callers that already supply an eligible baseline. The request orchestrator calls it once initial candidates satisfy the applicable checks.
+
+#### Equipment realization, survival and resources in L3
+
+For generated rare items, track affix IDs, groups, tiers, rolls, item level, base tags, prefix/suffix usage, sockets, runes, corruption and any crafting constraints. Construct item text from those records. Validate mutually exclusive groups and slot restrictions before PoB evaluation. PoB accepting arbitrary item text alone leaves its crafting legality unresolved. Imported or owned items retain their exact text and provenance. Flag any unsupported construction rule.
+
+Treat item legality, availability and price as separate checks. A modeled item can be legal with unknown availability and cost. A budget-constrained recommendation requires evidence for the entire candidate's equipment policy, including required supports, unique variants and upgrades. Imported high-cost gear can supply diagnostic controls while candidate generation follows its declared equipment policy.
+
+Extend the existing feasibility and scenario results with optional survival guardrails supplied by L1. Use PoB's physical and elemental maximum hit, life/energy shield, recovery, mitigation and relevant avoidance outputs where available. Check maximum hit under explicit enemy/hit conditions. Avoidance alone cannot satisfy a required maximum-hit floor. Unknown defence mechanics remain unknown. Pick task-specific floors in L1 and preserve them across candidates and references.
+
+Generalize the current damage/mana tradeoff output to measured damage, survival, resource margin and evidenced cost. Remove a dominated candidate only when another is at least as good on every required comparable dimension and better on at least one. Unknown price, incompatible damage units or different conditions prevent the associated dominance comparison. Filter hard constraints first, then use the user's primary objective to order eligible candidates. Display alternatives when a damage gain consumes defence or resource margin.
+
+Preserve useful offence, defence, resource and prerequisite-repair candidates within explicit per-search limits. Add bounded joint trials for prerequisite-dependent effects, including a modifier that has no standalone gain before another effect is enabled. Record why each branch survived, was rejected or was pruned. Raise exploration breadth when measured diversity collapses and evaluation budget remains. Reaching a limit reports incomplete coverage.
+
+#### L4 conditions, rotation and recommendation confidence
+
+For each enabling condition, record its source, activation, resource supply/consumption, relevant cooldown, target requirements, and which PoB outputs depend on it. Reuse existing Frenzy and scenario controls as the first fixtures for this common condition record.
+
+Measure opening and justified active states separately. Where enough timing and resource data exists, derive a bounded rotation estimate over a declared window. Include setup time and all required skill costs. Do not sum a main projectile, secondary output, triggered effect or clone unless the corresponding same-target hit and cadence evidence supports that sum. A PoB component can remain the primary measured output while total rotation damage is unresolved.
+
+Rank sensitivity determines the next evidence request. If plausible uptime or overlap can reverse the winner, report the candidate conditionally and identify the measurement that resolves the choice. Use measured gameplay records or supported engine facts with their version and provenance. Unsupported mechanics must remain represented in the report's uncertainty and coverage.
+
+#### Implementation sequence and pass gates
+
+| Stage | Deliverable and dependencies | Pass gate |
+| --- | --- | --- |
+| 1. Request and handoffs | Add request normalization, provenance, stable identities and an orchestration entry point around current search/review/evaluate/optimize. Reuse a complete supplied baseline as an optional starting point. | Skill-first and item-first requests resolve into the same contract. A changed anchor, criterion or data version marks the relevant descendants stale. Existing command and tool callers preserve their behavior. |
+| 2. Initial generation | Implement the supported generic mechanisms, complete gear/link/tree construction and pre-optimizer repair. Use current PoB data adapters. | A request containing an anchor and target constraints produces a complete spec without externally prepared baseline, passives or variants. Demonstrate an attack, a spell and an item-first case through the same orchestration. Each result retains unresolved assumptions and exact failure causes. |
+| 3. Equipment and multi-objective checks | Add affix construction validation, optional defence guardrails, price/availability evidence and comparable tradeoff reporting. Depends on stages 1 and 2. | Reject an excessive prefix/suffix set and conflicting affix groups. Keep a lower-damage candidate that meets a required survival floor. Unknown price cannot pass a mandatory monetary budget. Generated exports reproduce both feasibility and selected measurements. |
+| 4. Conditions and bounded rotation | Implement common condition dependencies, active-state controls and outcome-sensitive evidence prioritization. Depends on stage 3 measurements. | Zero/active charge cases expose supply and consumption evidence. An unsupported overlap/trigger rate produces a conditional result. A measured short rotation includes setup and all required resource costs. |
+| 5. Generalization and quality release | Run frozen development regressions and a separate, previously unused benchmark. Publish a compact quality report and all exclusions. | Meet the proposed gates below with comparable budgets and the same generation inputs allowed to the production entry point. A failed gate yields a documented limitation and an upstream layer assignment. |
+
+Stages 1 and 2 form the current implementation unit. Its first bounded generation path is described below. Broader mechanism discovery and class exploration remain within stage 2. Stage 3 establishes whether the resulting build meets the user's practical constraints. Stage 4 limits performance claims to supported conditions. Stage 5 decides which request scopes can be presented as supported recommendations.
+
+#### Implemented first generation
+
+`python -B tools/build_maker.py recommend request.json` and the `recommend_build` tool accept a main `skill` or required unique `item`. Optional inputs include class, ascendancy, component, level, passive budget, criteria, up to three shared scenarios, seed and maximum evaluations. An item-only request discovers a skill through existing reviewed interactions or item grants when it resolves to a unique active gem. Ambiguous and unresolved skills require an explicit skill. Required item text is retained in a compatible slot and the finalist is checked against both item and skill anchors.
+
+The Lua engine supplies current skill facts, bases, classes and reviewed item interactions. Python constructs connected passive routes, modeled equipment, an initial main-gem group and generic attack/spell support trials. It tries balanced and resource routes, repairs measured attribute deficits by reducing the active gem level and repairs elemental resistance deficits through a replacement ring suffix. Every changed complete spec is reevaluated. A valid initial spec enters the existing optimizer when the remaining calculation allowance covers optimization and the finalist replay.
+
+Defaults are level 90, at most 80 ordinary passive points within the unassisted level budget, gem level 14, repeated-cast feasibility, and a level 82 Pinnacle opening at distance 30 without charges. Unspecified ascendancy is None. An ascendancy name resolves its class. Otherwise the class defaults to Ranger for attacks and Sorceress for spells. Seed controls passive-route ties. The initial implementation supports positive direct attack/spell damage with ordinary gems and modeled equipment. A gem-level repair changes the declared candidate spec and retains the failed parent's measured checks.
+
+`max_evaluations` bounds submitted build/scenario evaluations, including baseline repeats, exports and finalist replay. Data discovery has a separate engine startup and is outside that calculation count. Requests accept limits from 8 to 96, default 24. The generator tries at most two routes and three evaluations per route. Support refinement uses one generation of four generic variants. Record every attempted candidate and its parent, and report failure or incomplete refinement when no viable design is found or the remaining allowance cannot cover optimization. These bounds define a draft search with limited coverage.
+
+Results include normalized scope, content digests for source/data/tree/generator, candidate identities, original failures, measurements and PoB share code. Supply the previous result's `identity` as `previous_identity` to report changed layers and their downstream invalidation. Every invocation evaluates its own inputs. Source/data digests conservatively invalidate generation and downstream results when engine files change.
+
+Generated rares have declared numeric modifiers and an item level. Full crafting constraints, cost, availability, defence objectives, unrestricted class/mechanism exploration, passive-anchor requests and total rotation measurement remain pending. Outputs that pass PoB and anchor checks carry `conditional_recommendation` with explicit equipment and combat evidence gaps. A finalist failing a scenario returns `draft`. Exhausted initial designs return `no_feasible_candidate` with attempted specs and failures.
+
+For example, `{"skill":"Ice Shot","ascendancy":"Deadeye","max_evaluations":16}`, `{"skill":"Spark","ascendancy":"Infernalist","max_evaluations":16}` and `{"item":"The Taming","ascendancy":"Deadeye","max_evaluations":16}` exercise attack, spell and item-first generation. Request-only integration tests exercise CLI and MCP entry points, item retention, requirement repair, budget accounting, scope invalidation, export replay and impossible targets. The independent quality benchmark remains outstanding.
+
+The initial request-only checks generated 2,786 Arrow DPS for Ice Shot, 334 Base DPS for Spark and 11,168 Twister DPS for the item-first request. Their modeled repeated-cast mana margins were +38.80, +130.16 and +33.87 per second, using 10, 10 and 11 evaluations. The item-first design first measured 64% elemental resistances, then passed after a ring-suffix repair. Repeating the attack request reproduced its identities and result. Changing its mana criterion marked L1 through L4 invalidated. These checks establish generation and replay for the three requests under their recorded assumptions.
+
+#### Quality benchmark and release criteria
+
+Keep the previous Twister, Entangle, Spark, Titan and Deadeye results as development regressions. Freeze their original scopes. Classify results as draft generation, feasibility, improvement, reference comparability and combat evidence separately.
+
+Before tuning the new generator, freeze at least twelve previously unused requests spanning at least four ascendancies, three damage/execution mechanisms and both entry paths. Include at least three item-first cases. Select the cases with a recorded seed, preserve their exports and data version, and validate references against the same constraints. Freeze the evaluated component and its unit. Public-reference names, complete trees and complete gear sets are hidden from generation for the independent benchmark. A separate reference-assisted mode may use component differences and must report its results independently.
+
+Run the committed implementation as the control where its entry points support the request. For cases that require manual complete specs today, report the control's missing generation capability explicitly. Use identical request constraints and measured calculation limits for comparable generation modes. Distinguish improvements caused by added item power or a higher budget from search improvements.
+
+The following are proposed engineering release targets. They are design choices to review after the first frozen benchmark run, with any revised target recorded before the next evaluation:
+
+| Measure | Proposed gate and reporting |
+| --- | --- |
+| Generation | Complete specs for all supported cases. At least 10 of the 12 frozen requests produce a candidate passing every mandatory PoB and construction check. Report unsupported cases and all failures in the original denominator. |
+| Reproducibility | Every recommended finalist reopens with identical categorical checks and selected numeric outputs within a declared tolerance. Fix seed, inputs and engine/data versions. |
+| Relative quality | At least eight eligible matched public comparisons, with candidate median main-component output at least 50% of the eligible reference under equivalent constraints. List every ratio and the lower quartile. Report coverage failures separately. |
+| Improvement | Eligible generation modes have median selected-output ratio of at least 1.0 against the frozen control. Retain the old eligible candidate as a fallback when its input remains allowed. Report damage/defence/mana/cost tradeoffs for individual regressions. |
+| Evidence honesty | Every outcome-sensitive unresolved runtime condition appears in recommendation status and assumptions. No unsupported total rotation output qualifies as verified. |
+| Practical constraints | Every recommendation satisfies declared survival and equipment constraints. Mandatory cost or availability checks with missing evidence prevent full recommendation status. |
+
+Publish generation and eligibility counts, matched-reference coverage, per-case damage and survival/resource measurements, constraint violations, calculation counts, elapsed time and conditional-result counts. Group failure causes by owning layer. A small frozen benchmark establishes support for its tested scope. Expand it and rerun affected cases when adding new mechanisms or widening the recommendation claim.
+
 ### Entangle follow-up by layer
 
 | Layer | Work from the Bawon comparison |

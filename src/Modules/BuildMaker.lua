@@ -974,10 +974,74 @@ local function reviewAnchor(arguments)
 	return result
 end
 
+local function generationData(arguments)
+	checkFields(arguments, { skill = true, item = true }, "Generation data")
+	loadBuild()
+	local item, itemReview
+	if arguments.item then
+		check(type(arguments.item) == "string", "Required item must be a unique item name.")
+		for _, entry in ipairs(search({ kind = "uniques", query = arguments.item, limit = 50 }).results) do
+			if entry.name:lower() == arguments.item:lower() then
+				check(not item, "Required item is ambiguous. Supply an explicit equipment catalog in a future version.")
+				item = entry
+			end
+		end
+		check(item, "Unknown required unique item.")
+		itemReview = reviewAnchor({ kind = "item", item_text = item.text })
+		item.type = new("Item"):Item(item.text).base.type
+	end
+	local requested, matches = arguments.skill, { }
+	if not requested and itemReview then
+		for _, interaction in ipairs(itemReview.interactions) do
+			for _, id in ipairs(interaction.skills or { }) do
+				matches[id] = true
+			end
+		end
+		for _, grant in ipairs(itemReview.granted_skills) do
+			matches[grant.skill_id] = true
+		end
+	end
+	local skills = { }
+	for id, gem in pairs(data.gems) do
+		local effect = gem.grantedEffect
+		if effect and not effect.support and not effect.hideFromSideBar and (
+			requested and (id == requested or effect.id == requested or gem.name:lower() == requested:lower())
+			or not requested and matches[effect.id]
+		) then
+			local review = reviewSkill({ gem_id = id })
+			review.tags = gem.tags
+			review.color = effect.color
+			t_insert(skills, review)
+		end
+	end
+	table.sort(skills, function(a, b) return a.gem_id < b.gem_id end)
+	check(#skills > 0, "No generatable active gem resolved. Supply a main skill for this item.")
+	local bases = { }
+	for name, base in pairs(data.itemBases) do
+		local req = base.req or { }
+		t_insert(bases, { name = name, type = base.type, tags = base.tags,
+			req = { level = req.level or 0, str = req.str or 0, dex = req.dex or 0, int = req.int or 0 },
+			weapon = base.weapon, armour = base.armour })
+	end
+	table.sort(bases, function(a, b) return a.name < b.name end)
+	local classes = { }
+	for _, class in pairs(build.spec.tree.classes) do
+		local ascendancies = { }
+		for _, ascendancy in ipairs(class.classes) do
+			t_insert(ascendancies, { name = ascendancy.name, start_node = ascendancy.startNodeId })
+		end
+		t_insert(classes, { name = class.name, start_node = class.startNodeId, ascendancies = ascendancies })
+	end
+	table.sort(classes, function(a, b) return a.name < b.name end)
+	return { tree_version = build.spec.treeVersion, skills = skills, bases = bases,
+		classes = classes,
+		item = item, item_review = itemReview }
+end
+
 return {
 	run = function(action, arguments)
 		local operation = ({ evaluate = evaluate, compare = compare, search = search,
-			review_skill = reviewSkill, review_anchor = reviewAnchor, compare_scenarios = compareScenarios,
+			review_skill = reviewSkill, review_anchor = reviewAnchor, generation_data = generationData, compare_scenarios = compareScenarios,
 			screen_scenarios = function(input) return compareScenarios(input, true) end })[action]
 		check(operation, "Unknown Build Maker operation.")
 		return operation(arguments)

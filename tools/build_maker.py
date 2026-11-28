@@ -79,6 +79,9 @@ def build_input(arguments):
 
 
 def run_request(action, arguments):
+    if action == "recommend":
+        from build_maker_recommend import recommend
+        return recommend(arguments, run_request)
     if action == "optimize":
         from build_maker_search import optimize
         return optimize(arguments, run_request)
@@ -133,7 +136,7 @@ def run_request(action, arguments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("search", "evaluate", "compare", "optimize", "review_skill", "review_anchor",
+    parser.add_argument("action", choices=("search", "evaluate", "compare", "optimize", "recommend", "review_skill", "review_anchor",
                                            "compare_scenarios", "sample_ab", "screen_ab", "run_ab"))
     parser.add_argument("request", type=Path, help="JSON file containing the operation arguments")
     args = parser.parse_args()
