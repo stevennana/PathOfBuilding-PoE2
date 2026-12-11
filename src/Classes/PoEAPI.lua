@@ -189,10 +189,15 @@ function PoEAPIClass:DownloadWithRateLimit(policy, url, callback)
 		local requestId = self.rateLimiter:InsertRequest(policy)
 		local onComplete = function(response, errMsg, updateSettings)
 			self.rateLimiter:FinishRequest(policy, requestId)
-			if response and response.header then
+			if not response then
+				-- No response to read rate limits from, e.g. the auth token could not be refreshed
+				callback(nil, errMsg)
+				return
+			end
+			if response.header then
 				self.rateLimiter:UpdateFromHeader(response.header, policy)
 			end
-			if response and response.header and response.header:match("HTTP/[%d%.]+ (%d+)") == "429" then
+			if response.header and response.header:match("HTTP/[%d%.]+ (%d+)") == "429" then
 				timeNext = self.rateLimiter:NextRequestTime(policy, now)
 				callback(timeNext, "Response code: 429")
 				return
