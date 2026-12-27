@@ -178,7 +178,7 @@ function PoEAPIClass:DownloadWithRefresh(endpoint, callback)
 	end)
 end
 
---- @alias DownloadCallback fun(timeOrBody: table|integer, err: string?)
+--- @alias DownloadCallback fun(timeOrBody: table|integer, err: string?, updateSettings: boolean?)
 --- @param policy string
 --- @param url string
 --- @param callback DownloadCallback
@@ -191,7 +191,7 @@ function PoEAPIClass:DownloadWithRateLimit(policy, url, callback)
 			self.rateLimiter:FinishRequest(policy, requestId)
 			if not response then
 				-- No response to read rate limits from, e.g. the auth token could not be refreshed
-				callback(nil, errMsg)
+				callback(nil, errMsg, updateSettings)
 				return
 			end
 			if response.header then
@@ -199,10 +199,10 @@ function PoEAPIClass:DownloadWithRateLimit(policy, url, callback)
 			end
 			if response.header and response.header:match("HTTP/[%d%.]+ (%d+)") == "429" then
 				timeNext = self.rateLimiter:NextRequestTime(policy, now)
-				callback(timeNext, "Response code: 429")
+				callback(timeNext, "Response code: 429", updateSettings)
 				return
 			end
-			callback(response and response.body, errMsg, updateSettings)
+			callback(response.body, errMsg, updateSettings)
 		end
 		self:DownloadWithRefresh(url, onComplete)
 	else

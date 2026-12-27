@@ -174,9 +174,12 @@ request(string.rep("d", 32), live.session_id, os.time() + 10, live.snapshot)
 assert(build.configTab.input.useFrenzyCharges, "The current generation can authorize an edit")
 local response = json.decode(read(input.directory .. "/requests/" .. string.rep("d", 32) .. ".response"))
 assert(response.result.enabled and state().phase == "calculating")
--- Ordinary saving still commits the editing baselines, as before.
+-- Exporting does not mark edits as saved; successful saving commits baselines.
 build:SaveDB("normal export")
 assert(not build.notesTab.showColorCodes)
+assert(build.notesTab.lastContent == previousNote)
+assert(build.partyTab.lastContent.Aura == previousParty)
+build:ResetModFlags()
 assert(build.notesTab.lastContent == build.notesTab.controls.edit.buf)
 assert(build.partyTab.lastContent.Aura == build.partyTab.controls.editAuras.buf)
 main:SetMode("LIST"); runCallback("OnFrame"); pulse()
