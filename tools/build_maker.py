@@ -9,12 +9,24 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 import zlib
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(sys.executable).resolve().parents[1] if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
 WORKER = "../tools/build_maker_worker.lua"
 MAX_XML_BYTES = 8 * 1024 * 1024
+
+
+def stop_worker(process):
+    if os.name == "nt":
+        taskkill = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/taskkill.exe"
+        subprocess.run([str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                       creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        process.kill()
+    process.communicate()
 
 
 def encode_build(xml):
@@ -103,29 +115,45 @@ def run_request(action, arguments):
             raise ValueError("Supply between two and six full builds.")
         arguments["builds"] = [build_input(entry) for entry in arguments["builds"]]
     request = json.dumps({"action": action, "arguments": arguments}, allow_nan=False)
-    command = (
-        [sys.executable, str(Path(__file__).resolve()), "--worker"]
-        if os.name == "nt" else ["luajit", WORKER]
-    )
+    if getattr(sys, "frozen", False):
+        command = [sys.executable, "--worker"]
+    else:
+        command = ([sys.executable, str(Path(__file__).resolve()), "--worker"]
+                   if os.name == "nt" else ["luajit", WORKER])
     env = os.environ.copy()
     # Evaluation uses local data and never connects to a running PoB window.
     for key in ("POB_CODEX_BRIDGE_DIR", "REGENERATE_MOD_CACHE", "CI"):
         env.pop(key, None)
+    cancel_file = env.get("POB_BUILD_MAKER_CANCEL_FILE")
     try:
-        process = subprocess.run(
-            command, cwd=ROOT / "src", env=env, input=request,
-            capture_output=True, encoding="utf-8", errors="replace", timeout=90, check=False,
+        process = subprocess.Popen(
+            command, cwd=ROOT / "src", env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            encoding="utf-8", errors="replace",
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("PoB evaluation timed out.") from exc
     except FileNotFoundError as exc:
         raise RuntimeError("PoB needs LuaJIT and its bundled runtime dependencies.") from exc
+    deadline = time.monotonic() + 90
+    pending_input = request
+    while True:
+        if cancel_file and Path(cancel_file).is_file():
+            stop_worker(process)
+            raise RuntimeError("Build Maker cancelled.")
+        if time.monotonic() >= deadline:
+            stop_worker(process)
+            raise RuntimeError("PoB evaluation timed out.")
+        try:
+            stdout, stderr = process.communicate(pending_input, timeout=0.2)
+            break
+        except subprocess.TimeoutExpired:
+            pending_input = None
     if process.returncode:
-        raise RuntimeError(f"PoB engine failed to run. {process.stderr.strip()[-1800:]}")
+        raise RuntimeError(f"PoB engine failed to run. {stderr.strip()[-1800:]}")
     try:
-        reply = json.loads(process.stdout)
+        reply = json.loads(stdout)
     except json.JSONDecodeError as exc:
-        raise RuntimeError(f"PoB produced an invalid response. {process.stderr.strip()[-1800:]}") from exc
+        raise RuntimeError(f"PoB produced an invalid response. {stderr.strip()[-1800:]}") from exc
     if "error" in reply:
         raise ValueError(reply["error"])
     result = reply["result"]

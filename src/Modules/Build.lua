@@ -359,6 +359,10 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 		self.viewMode = "COMPARE"
 	end)
 	self.controls.modeCompare.locked = function() return self.viewMode == "COMPARE" end
+	self.controls.modeBuildMaker = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.modeCompare, "RIGHT" }, { 4, 0, 148, 20 }, "Build Maker", function()
+		self.viewMode = "BUILDMAKER"
+	end)
+	self.controls.modeBuildMaker.locked = function() return self.viewMode == "BUILDMAKER" end
 	-- Skills
 	self.controls.mainSkillLabel = new("LabelControl"):LabelControl({ "TOPLEFT", self.anchorSideBar, "TOPLEFT" }, { 0, 80, 300, 16 }, "^7Main Skill:")
 	self.controls.mainSocketGroup = new("DropDownControl"):DropDownControl({ "TOPLEFT", self.controls.mainSkillLabel, "BOTTOMLEFT" }, { 0, 2, 300, 18 }, nil, function(index, value)
@@ -537,6 +541,7 @@ function buildMode:Init(dbFileName, buildName, buildXML, convertBuild, importLin
 	-- ensure that we don't refer to outdated calc tab sections
 	self.breakdownIndex = nil
 	self.compareTab = new("CompareTab"):CompareTab(self)
+	self.buildMakerTab = new("BuildMakerTab"):BuildMakerTab(self)
 	-- Used for pinned calculation panes
 	self.overlayPanes = { }
 
@@ -1120,6 +1125,7 @@ function buildMode:CanExit(mode)
 end
 
 function buildMode:Shutdown()
+	if self.buildMakerTab then self.buildMakerTab:Stop() end
 	if launch.devMode and (not main.disableDevAutoSave) and self.targetVersion and not self.abortSave then
 		if self.dbFileName then
 			self:SaveDBFile()
@@ -1425,6 +1431,7 @@ function buildMode:OnFrame(inputEvents)
 	self:RefreshSkillSelectControls(self.controls, self.mainSocketGroup, "")
 
 	-- Draw contents of current tab
+	if self.buildMakerTab then self.buildMakerTab:Poll() end
 	local sideBarWidth = 312
 	local tabViewPort = {
 		x = sideBarWidth,
@@ -1450,6 +1457,8 @@ function buildMode:OnFrame(inputEvents)
 		self.calcsTab:Draw(tabViewPort, inputEvents)
 	elseif self.viewMode == "COMPARE" then
 		self.compareTab:Draw(tabViewPort, inputEvents)
+	elseif self.viewMode == "BUILDMAKER" then
+		self.buildMakerTab:Draw(tabViewPort, inputEvents)
 	end
 
 	-- Draw overlay panes on top of all tab content (last = topmost)
@@ -2746,7 +2755,7 @@ function buildMode:LoadDBFile()
 	return self:LoadDB(xmlText, self.dbFileName)
 end
 
-function buildMode:SaveDB(fileName)
+function buildMode:SaveDB(fileName, snapshot)
 	local dbXML = { elem = "PathOfBuilding2" }
 
 	-- Save Build section first
@@ -2759,7 +2768,7 @@ function buildMode:SaveDB(fileName)
 	-- Call on all savers to save their data in their respective sections
 	for elem, saver in pairsSortByKey(self.savers) do
 		local node = { elem = elem }
-		saver:Save(node)
+		saver:Save(node, snapshot)
 		t_insert(dbXML, node)
 	end
 

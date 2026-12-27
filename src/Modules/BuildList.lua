@@ -45,10 +45,14 @@ function listMode:Init(selBuildName, subPath)
 	self.subPath = subPath or ""
 	self.list = { }
 
-	self.controls.new = new("ButtonControl"):ButtonControl({ "TOP", self.anchor, "TOP" }, { -259, 0, 60, 20 }, "New", function()
+	self.controls.new = new("ButtonControl"):ButtonControl({ "TOP", self.anchor, "TOP" }, { -321, 0, 60, 20 }, "New", function()
 		main:SetMode("BUILD", false, "Unnamed build")
 	end)
-	self.controls.newFolder = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.new, "RIGHT" }, { 8, 0, 90, 20 }, "New Folder", function()
+	self.controls.buildMaker = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.new, "RIGHT" }, { 8, 0, 116, 20 }, "Build Maker", function()
+		main:SetMode("BUILD", false, "Build Maker draft")
+		main.modes.BUILD.viewMode = "BUILDMAKER"
+	end)
+	self.controls.newFolder = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.buildMaker, "RIGHT" }, { 8, 0, 90, 20 }, "New Folder", function()
 		self.controls.buildList:NewFolder()
 	end)
 	self.controls.open = new("ButtonControl"):ButtonControl({ "LEFT", self.controls.newFolder, "RIGHT" }, { 8, 0, 60, 20 }, "Open", function()

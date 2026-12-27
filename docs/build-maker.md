@@ -1,6 +1,6 @@
 # Build Maker
 
-Build Maker turns a build specification into a Path of Building 2 build. Codex chooses the build and candidates. PoB resolves game data and calculates results using the checkout's game data.
+Build Maker turns a skill or item request into a Path of Building 2 draft through the desktop UI, local command or Codex tools. The shared generator assembles candidates, and PoB resolves game data and calculates results using the checkout's game data. The desktop workflow requires no AI connection.
 
 ## Development plan
 
@@ -16,6 +16,25 @@ For requests that start from a required item, gem or passive, follow [the anchor
 | L2. Build mechanics and candidates | Identify damage scaling, skill roles, enabling gear or passives, and conditions that keep the build working. For a meta skill, identify the linked active skill and check that it can run under the meta skill's rules. Store reusable interactions and prerequisites in versioned skill profiles. Group references by shared build design and propose candidates for materially different approaches. | Candidate designs, prerequisites, and hypotheses to test. |
 | L3. PoB comparison and feasibility | Select the same skill and damage component. Use shared encounter settings and record build-specific assumptions. Isolate important gear, gem and tree changes against a common baseline, then compare complete builds. Check attributes, passive allocation, resistances, reservation, energy shield, mana pool, per-cast cost and regeneration. | Reproducible snapshots, trade-offs, feasibility warnings, and priorities for detailed verification. |
 | L4. Detailed verification | Verify interactions that could change a recommendation, such as overlapping hits, trigger frequency, uptime and mana sustain across a rotation. Use PoB breakdowns where the engine models an effect and gameplay evidence where needed. | Supported conclusions, unresolved mechanics and the evidence needed to resolve them. |
+
+### Desktop workflow without an AI connection
+
+The ordinary PoB launcher exposes Build Maker from the build list and the build sidebar. The user chooses a searchable main skill, a required unique item, or both, then generates a draft. The default screen includes optional ascendancy selection. Additional options expose level, repeated-cast versus single-use criteria, the evaluation limit and an optional assumed Frenzy scenario.
+
+| Layer | Desktop responsibility and acceptance condition |
+| --- | --- |
+| L1 | Map controls to the same normalized request used by the CLI. Show actionable validation for missing targets and invalid levels. Defaults remain visible through options and the named result scenario. |
+| L2 | Execute the existing generator through a packaged local worker with its Python runtime included. Standard launching needs the bundled PoB runtime and Build Maker component. It can generate without a Codex bridge, AI account, API key or system Python. |
+| L3 | Keep the UI responsive while the worker reports stages and completed calculations. Cancellation stops the active evaluation and returns to an editable form. Compare the generated build with the captured current XML under shared skill/component and boss conditions. Flag missing skills, failed feasibility and different execution modes for review. Keep a valid generated result available when the current build cannot qualify for comparison. |
+| L4 | Show modeled-equipment and combat evidence gaps beside the results. Provide explicit access to the existing Compare tab for detailed equipment/tree inspection, noting its saved-setting scope. Save the generated XML as a separately named build through a folder/name dialog. An existing filename requires a different name. |
+
+The result screen shows selected-component damage, life, physical maximum hit and repeated-cast mana margin. It identifies the current build as a captured snapshot. Choosing another input clears the old result. Cancelled jobs cannot replace the result of a later job. Switching to another tab keeps polling the active job. Leaving the build requests cancellation.
+
+Windows distribution includes `runtime/BuildMakerWorker.exe`, built with `python -B tools/package_build_maker.py` using PyInstaller in the developer's build environment. The bundled helper was packaged with PyInstaller 6.22.3. The helper launches isolated PoB evaluations with hidden windows, writes progress/results atomically and stops the evaluation process tree on cancellation or timeout. Package the helper together with its matching `src/`, `tools/` and bundled Lua runtime. An embedded source manifest detects an outdated helper. Rebuild it when its Python sources change. Runtime requests and results are kept in the local user-data BuildMaker directory for diagnosis.
+
+To use the desktop workflow, start PoB normally and choose Build Maker from the build list or sidebar. Open a skill or item dropdown and type to search. Choose an optional ascendancy, then Generate build. More options exposes level, mana checks, search limits and an assumed-charge comparison. Review the named boss scenario and the current/generated measurements. Checks and assumptions explains unresolved comparisons and conditions. Inspect changes opens the existing comparison views. Save as new build opens a name/folder dialog, and the saved XML can be opened from the build list. The saved draft's notes retain its equipment and combat evidence limits.
+
+The desktop release checks must cover ordinary launching, skill-first and item-first generation, current-build comparison, a current build with no matching skill, save and reopen, duplicate-name rejection, cancellation, retry, input errors, narrow-window scrolling, and operation with AI/bridge environment and Python search paths absent. Reuse the existing engine regression suite and add focused worker and UI-state tests. Gameplay quality and equipment realization retain the generation design's conditional status.
 
 ### Adding references and deciding where to make changes
 

@@ -5,12 +5,11 @@ from copy import deepcopy
 import hashlib
 import json
 import math
-from pathlib import Path
 
 from build_maker_profiles import gem
+from build_maker import ROOT
 
 
-ROOT = Path(__file__).resolve().parents[1]
 GENERATOR_VERSION = 1
 REQUEST_FIELDS = {"skill", "item", "class", "ascendancy", "level", "passive_budget",
                   "component", "criteria", "scenarios", "max_evaluations", "seed", "previous_identity"}
@@ -243,9 +242,7 @@ def recommend(arguments, run_request):
     character = next((entry for entry in catalog["classes"] if entry["name"] == character), None)
     if not character:
         raise ValueError("Unknown character class.")
-    tree_path = ROOT / "src" / "TreeData" / catalog["tree_version"] / "tree.json"
-    tree = json.loads(tree_path.read_text(encoding="utf-8"))
-    nodes = {int(key): value for key, value in tree["nodes"].items()}
+    nodes = {int(key): value for key, value in catalog["nodes"].items()}
     evaluations, candidates, limit_hit = 0, [], False
     def calculate(action, inputs):
         nonlocal evaluations, limit_hit
@@ -358,8 +355,8 @@ def recommend(arguments, run_request):
     for path in engine_files:
         engine.update(path.relative_to(ROOT).as_posix().encode())
         engine.update(path.read_bytes())
-    result["provenance"] = {"data_and_engine_digest": engine.hexdigest(), "tree_digest": digest(tree),
-                            "generator_digest": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+    result["provenance"] = {"data_and_engine_digest": engine.hexdigest(), "tree_digest": digest(catalog["nodes"]),
+                            "generator_digest": hashlib.sha256((ROOT / "tools/build_maker_recommend.py").read_bytes()).hexdigest()}
     result["result_id"] = digest({"request": scope, "provenance": result["provenance"]})
     identity = {"L1": result["request_id"]}
     identity["L2"] = digest({"scope": identity["L1"], "provenance": result["provenance"],

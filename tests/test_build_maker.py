@@ -121,7 +121,7 @@ class BuildMakerTest(unittest.TestCase):
             cwd=ROOT, capture_output=True, text=True, check=True,
         )
         listed, *replies = [json.loads(line)["result"] for line in process.stdout.splitlines()]
-        self.assertEqual({"read_build", "read_character", "set_checkbox", "search_build_data",
+        self.assertEqual({"read_game_log", "read_game_log_private", "read_build", "read_character", "set_checkbox", "search_build_data",
                           "evaluate_build", "compare_builds", "optimize_build", "recommend_build", "review_build_skill", "review_build_anchor",
                           "compare_build_scenarios", "sample_build_ab", "run_build_ab"},
                          {tool["name"] for tool in listed["tools"]})

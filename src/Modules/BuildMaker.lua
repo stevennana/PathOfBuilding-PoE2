@@ -550,6 +550,12 @@ local function evaluate(arguments)
 	local spec = arguments.spec == nil and { } or arguments.spec
 	check(arguments.base_xml or arguments.spec ~= nil, "Supply a build specification or an existing build.")
 	loadBuild(arguments.base_xml)
+	if not arguments.base_xml and type(spec.tree_version) == "string"
+		and treeVersions[spec.tree_version] and spec.tree_version ~= build.spec.treeVersion then
+		local treeTab = build.treeTab
+		treeTab.specList[treeTab.activeSpec] = new("PassiveSpec"):PassiveSpec(build, spec.tree_version)
+		treeTab:SetActiveSpec(treeTab.activeSpec)
+	end
 	applySpec(spec)
 	local result = snapshot(spec, criteria)
 	result.xml = assert(build:SaveDB("Build Maker"))
@@ -1001,7 +1007,7 @@ local function generationData(arguments)
 			matches[grant.skill_id] = true
 		end
 	end
-	local skills = { }
+	local skills, namedGems = { }, { }
 	for id, gem in pairs(data.gems) do
 		local effect = gem.grantedEffect
 		if effect and not effect.support and not effect.hideFromSideBar and (
@@ -1012,12 +1018,19 @@ local function generationData(arguments)
 			review.tags = gem.tags
 			review.color = effect.color
 			t_insert(skills, review)
+			if requested and gem.name:lower() == requested:lower() and (gem.Tier or 0) > 0 then
+				t_insert(namedGems, review)
+			end
 		end
+	end
+	if #skills > 1 and #namedGems == 1 then
+		skills = namedGems
 	end
 	table.sort(skills, function(a, b) return a.gem_id < b.gem_id end)
 	check(#skills > 0, "No generatable active gem resolved. Supply a main skill for this item.")
 	local bases = { }
-	for name, base in pairs(data.itemBases) do
+	for name, variants in pairs(data.itemBasesByName) do
+		local base = variants[1]
 		local req = base.req or { }
 		t_insert(bases, { name = name, type = base.type, tags = base.tags,
 			req = { level = req.level or 0, str = req.str or 0, dex = req.dex or 0, int = req.int or 0 },
@@ -1033,8 +1046,19 @@ local function generationData(arguments)
 		t_insert(classes, { name = class.name, start_node = class.startNodeId, ascendancies = ascendancies })
 	end
 	table.sort(classes, function(a, b) return a.name < b.name end)
+	local nodes = { }
+	for id, node in pairs(build.spec.tree.nodes) do
+		nodes[tostring(id)] = {
+			connections = node.connections, stats = node.stats,
+			ascendancyName = node.ascendancyName, classesStart = node.classesStart,
+			isAscendancyStart = node.isAscendancyStart, isProxy = node.isProxy,
+			isOnlyImage = node.isOnlyImage, isJewelSocket = node.isJewelSocket,
+			isMastery = node.isMastery, isMultipleChoice = node.isMultipleChoice,
+			isMultipleChoiceOption = node.isMultipleChoiceOption, isKeystone = node.isKeystone,
+		}
+	end
 	return { tree_version = build.spec.treeVersion, skills = skills, bases = bases,
-		classes = classes,
+		classes = classes, nodes = nodes,
 		item = item, item_review = itemReview }
 end
 

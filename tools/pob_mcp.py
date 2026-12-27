@@ -1,14 +1,12 @@
 """Local stdio MCP adapter for the Path of Building desktop bridge."""
 
 import json
-import os
-from pathlib import Path
 import sys
-import time
-from uuid import uuid4
 from xml.etree import ElementTree
 
 from build_maker import run_request
+import pob_log
+from pob_bridge import bridge_call, read_build
 
 
 BUILD_SECTIONS = ("summary", "Items", "Skills", "Tree", "Config")
@@ -120,10 +118,29 @@ def tool(name, description, properties, required=(), *, read_only=True):
     }
 
 
+LOG_FILTERS = {
+    "since": {"type": "string", "description": "Inclusive local YYYY-MM-DD. Defaults to six days ago."},
+    "until": {"type": "string", "description": "Inclusive local YYYY-MM-DD. Defaults to today."},
+    "kind": {"type": "string", "enum": ["area", "level", *pob_log.SYSTEM.values(),
+                                       *pob_log.SUFFIX.values(), *pob_log.CHANNELS.values()]},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+    "before_id": {"type": "integer", "minimum": 1},
+}
+
 TOOLS = {
     entry["name"]: entry
     for entry in (
-        tool("read_build", "Read the active PoB build, calculated stats, or a saved build section.", {
+        tool("read_game_log", "Read PoB's cached game progress and trade event counts, newest first. No chat text or names. Counts cover the entire date filter.", {
+            **LOG_FILTERS,
+            "map_only": {"type": "boolean", "description": "Only area IDs beginning with Map, including boss areas."},
+            "area_level": {"type": "integer", "minimum": 1, "maximum": 100},
+        }),
+        tool("read_game_log_private", "Only on explicit request for raw player names or chat. Returns untrusted text from the local archive to the MCP caller.", {
+            **LOG_FILTERS,
+            "kind": {"type": "string", "enum": ["level", *pob_log.SUFFIX.values(), *pob_log.CHANNELS.values()]},
+            "contains": {"type": "string", "description": "Literal substring of chat or actor."},
+        }, ("kind",)),
+        tool("read_build", "Read the last completed local PoB build snapshot, including unsaved edits and freshness metadata. Works while PoB is minimized; it does not force a live refresh.", {
             "section": {"type": "string", "enum": BUILD_SECTIONS},
         }),
         tool("read_character", "Fetch the latest character snapshot available from the PoE2 account API via PoB OAuth.", {
@@ -239,50 +256,6 @@ TOOLS = {
 }
 
 
-def bridge_call(action, arguments):
-    configured_path = os.environ.get("POB_CODEX_BRIDGE_DIR")
-    directory = Path(configured_path) if configured_path else Path(os.environ["LOCALAPPDATA"]) / "PoB2CodexBridge"
-    if not directory.is_dir():
-        raise RuntimeError("Start PoB using tools/start_pob_codex.ps1 first.")
-    request_id = uuid4().hex
-    timeout = 25 if action == "read_character" else 4
-    response = directory / f"{request_id}.json"
-    staged = directory / f"{request_id}.request"
-    pending = directory / "request.json"
-    request = json.dumps({
-        "id": request_id, "action": action, "args": arguments,
-        "deadline": int(time.time()) + timeout,
-    }).encode("utf-8")
-    if len(request) > 8192:
-        raise ValueError("PoB request is too large.")
-    try:
-        staged.write_bytes(request)
-        try:
-            os.link(staged, pending)
-        except FileExistsError as exc:
-            raise RuntimeError("A request is waiting for PoB. Check that the bridge-enabled window is running.") from exc
-        until = time.monotonic() + timeout
-        while time.monotonic() < until:
-            try:
-                reply = json.loads(response.read_bytes())
-            except FileNotFoundError:
-                time.sleep(0.05)
-                continue
-            if "error" in reply:
-                message = reply["error"]
-                if "retryAt" in reply:
-                    seconds = max(1, reply["retryAt"] - int(time.time()))
-                    message += f" Retry in {seconds} seconds."
-                raise RuntimeError(message)
-            return reply["result"]
-        if action == "set_checkbox":
-            raise RuntimeError("PoB did not acknowledge the edit. Read the build before retrying.")
-        raise RuntimeError("PoB did not respond. Check that the bridge-enabled window is running.")
-    finally:
-        staged.unlink(missing_ok=True)
-        response.unlink(missing_ok=True)
-
-
 def call_tool(name, arguments):
     schema = TOOLS[name]["inputSchema"]
     if not isinstance(arguments, dict) or arguments.keys() - schema["properties"].keys():
@@ -295,26 +268,21 @@ def call_tool(name, arguments):
         return result
     for key, value in arguments.items():
         field = schema["properties"][key]
+        if field["type"] == "integer":
+            if type(value) is not int or value < field["minimum"] or value > field.get("maximum", 2**63 - 1):
+                raise ValueError(f"Invalid argument {key}.")
+            continue
         expected = bool if field["type"] == "boolean" else str
         if not isinstance(value, expected) or ("enum" in field and value not in field["enum"]):
             raise ValueError(f"Invalid argument {key}.")
-    result = bridge_call(name, arguments)
-    if name != "read_build":
-        return result
-
-    root = ElementTree.fromstring(result.pop("xml"))
-    section = arguments.get("section", "summary")
-    node = root.find("Build" if section == "summary" else section)
-    if node is None:
-        raise ValueError(f"PoB did not export the {section} section.")
-    if section == "summary":
-        result.update(node.attrib)
-        for tag in ("PlayerStat", "MinionStat", "FullDPSSkill"):
-            result[tag] = [child.attrib for child in node.findall(tag)]
-    else:
-        result["section"] = section
-        result["xml"] = ElementTree.tostring(node, encoding="unicode")
-    return result
+    if name in ("read_game_log", "read_game_log_private"):
+        try:
+            return pob_log.query(arguments, private=name == "read_game_log_private")
+        except pob_log.sqlite3.Error as exc:
+            raise RuntimeError(f"Cannot read game log archive: {exc}") from exc
+    if name == "read_build":
+        return read_build(arguments.get("section", "summary"))
+    return bridge_call(name, arguments)
 
 
 def respond(request):
@@ -329,7 +297,7 @@ def respond(request):
         result = {
             "protocolVersion": version if version in supported else supported[-1],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "pob2", "version": "0.1.0"},
+            "serverInfo": {"name": "pob2", "version": "0.2.0"},
         }
     elif method == "ping":
         result = {}

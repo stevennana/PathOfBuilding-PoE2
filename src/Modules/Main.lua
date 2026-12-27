@@ -368,6 +368,7 @@ function main:CanExit()
 end
 
 function main:Shutdown()
+	if self.codexBridge then self.codexBridge:Shutdown() end
 	self:CallMode("Shutdown")
 	self:SaveSettings()
 end

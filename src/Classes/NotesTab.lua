@@ -81,7 +81,15 @@ function NotesTabClass:Load(xml, fileName)
 	self.lastContent = self.controls.edit.buf
 end
 
-function NotesTabClass:Save(xml)
+function NotesTabClass:Save(xml, snapshot)
+	if snapshot then
+		local text = self.controls.edit.buf
+		if self.showColorCodes then
+			text = text:gsub("%^_x(%x%x%x%x%x%x)", "^x%1"):gsub("%^_(%d)", "^%1")
+		end
+		t_insert(xml, text)
+		return
+	end
 	self:SetShowColorCodes(false)
 	t_insert(xml, self.controls.edit.buf)
 	self.lastContent = self.controls.edit.buf

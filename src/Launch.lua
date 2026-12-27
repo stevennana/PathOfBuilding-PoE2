@@ -96,7 +96,12 @@ function launch:OnInit()
 		if errMsg then
 			self:ShowErrMsg("In 'Init': %s", errMsg)
 		elseif self.codexBridgeDirectory then
-			self.main.codexBridge = LoadModule("Modules/CodexBridge", self.codexBridgeDirectory)
+			local bridgeError, bridge = PLoadModule("Modules/CodexBridge", self.codexBridgeDirectory)
+			if bridgeError then
+				ConPrintf("Could not start the Codex bridge: %s", bridgeError)
+			else
+				self.main.codexBridge = bridge
+			end
 		end
 	end
 
